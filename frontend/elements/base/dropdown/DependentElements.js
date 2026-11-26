@@ -206,12 +206,14 @@ class DependentElements extends React.Component {
     this.lastIncoming = this.shown
 
     if (this.isArraySchema()) {
-      const rowData = getIn(formData, this.rowPath(this.rowIndex(this.props.elementId)))
-      if (rowData && Object.keys(rowData).length > 0) {
-        this.generateExisting()
-      } else {
-        this.fetchInitialCodelist()
-      }
+      // rjsf mounts a row it adds or copies before GenericForm's onChange has it, so a copy would find no
+      // values, or another row's when it goes between rows; read the rows a tick later
+      const draw = this.draw
+      setTimeout(() => {
+        if (draw !== this.draw) return
+        const rows = this.currentFormData()
+        this.redraw(this.chainValues(rows), rows)
+      }, 0)
       return
     }
 

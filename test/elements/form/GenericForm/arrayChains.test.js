@@ -105,6 +105,27 @@ describe('GenericForm DependencyDropdown in an array item', { timeout: 15000 }, 
     expect(data('REMOVE_ROW_FORM').LAB_REQUEST).toEqual([{ NAME: 'second', LAB_OBJ_ID: 'L1', DEPARTMENT: 'D1' }])
   })
 
+  it('draws a copied row from its own values, at the end and between rows', async () => {
+    const uiSchema = { LAB_REQUEST: { items: labChain, 'ui:options': { copyable: true } } }
+    const rows = [{ NAME: 'first', LAB_OBJ_ID: 'L1', DEPARTMENT: 'D1' }, { NAME: 'second', LAB_OBJ_ID: 'L2', DEPARTMENT: 'D2' }]
+    await load('COPY_ROW_FORM', namedMethod, uiSchema, { LAB_REQUEST: rows })
+    await until(() => expect(select('root_LAB_REQUEST_1_DEPARTMENT')?.value).toBe('D2'))
+
+    findAll('.array-item-copy')[1].click()
+    await until(() => expect(select('root_LAB_REQUEST_2_DEPARTMENT')?.value).toBe('D2'))
+    expect(select('root_LAB_REQUEST_2_LAB_OBJ_ID').value).toBe('L2')
+
+    findAll('.array-item-copy')[0].click()
+    await until(() => expect(data('COPY_ROW_FORM').LAB_REQUEST).toHaveLength(4))
+    await settle()
+    await until(() => {
+      expect(select('root_LAB_REQUEST_1_LAB_OBJ_ID').value).toBe('L1')
+      expect(select('root_LAB_REQUEST_1_DEPARTMENT')?.value).toBe('D1')
+      expect(select('root_LAB_REQUEST_2_DEPARTMENT')?.value).toBe('D2')
+    })
+    expect(data('COPY_ROW_FORM').LAB_REQUEST).toEqual([rows[0], rows[0], rows[1], rows[1]])
+  })
+
   // rjsf gives every row a new key when the number of rows changes from outside, so every row remounts
   it('keeps the values of a record whose rows replace a different number of rows', async () => {
     await load('REPLACED_ROWS_FORM', namedMethod, { LAB_REQUEST: { items: labChain } }, { LAB_REQUEST: [{ NAME: 'draft' }] })
