@@ -48,15 +48,20 @@ export reports it at runtime. Each is tagged with its number, as a lightweight t
 - A release starts on `dev` too: the commit that adds its section to `CHANGELOG.md` sets `package.json`
   to the release's number and rebuilds the bundle. `dev` is then merged into `main` with `--no-ff`, the
   merge setting the pom to the same number, and the merge is tagged (`4.5.8`). Pushing `main` deploys it
-  to GitLab's Maven repository, and pushing the tag publishes it to Maven Central and npm, from the
-  GitHub mirror's release workflow. Back on `dev`, the next commit moves the pom to the next snapshot,
-  and `package.json` stays until the next candidate.
+  to GitLab's Maven repository, and pushing the tag publishes it to Maven Central and stages it on npm,
+  from the GitHub mirror's release workflow. Back on `dev`, the next commit moves the pom to the next
+  snapshot, and `package.json` stays until the next candidate.
 
 npm takes the release by trusted publishing: the package's settings on npmjs.com name the GitHub
-repository and `release.yml`, so no token is stored anywhere. A version can be published only once,
-and never again under the same number even after an unpublish, so the job stops when the tag and
-`package.json` disagree, and it skips a version that is already on npm. The package holds only the
-bundle and the modules it loads on demand (`files` in `package.json`), and since everything is
+repository and `release.yml`, so no token is stored anywhere. The trusted publisher allows only
+`npm stage publish`, so the job stages the version instead of publishing it: Maven Central has the
+release at once, but nobody can install it from npm until a maintainer approves it with 2FA, under
+Staged Packages in the npmjs.com account settings or with `npm stage approve <stage-id>` (the id is
+in the job's log). A version can be published only once, and never again under the same number even
+after an unpublish, so the job stops when the tag and `package.json` disagree, and it skips a version
+that is already on npm. `npm view` cannot see a staged version, so rerunning the job before it is
+approved fails instead of skipping: approve or reject the staged one first. The package holds only
+the bundle and the modules it loads on demand (`files` in `package.json`), and since everything is
 bundled, it has no dependencies of its own: the packages it is built from are `devDependencies`.
 
 Push each tag by name (`git push origin 4.5.8`); `--follow-tags` skips lightweight tags. A consumer
