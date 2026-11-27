@@ -61,7 +61,7 @@ jobs:
         uses: pnpm/action-setup@v6
         with:
           version: 11.24.0
-      # 26, whose npm is 11.5.1 or later, which trusted publishing needs.
+      # 26, whose npm is 11.15.0 or later, which staged publishing needs.
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
@@ -76,12 +76,13 @@ jobs:
         run: rm -f www/perun-core.js www/*.perun-core.js
       - name: Build frontend
         run: pnpm run build
-      # A version published by hand, or by an earlier run of this job, is left as it is.
-      - name: Publish to npm
+      # A version published by hand, or by an earlier run of this job, is left as it is. A staged one
+      # stays hidden from npm view until approved, so rerunning before that fails on the duplicate.
+      - name: Stage on npm
         run: |
           spec=$(node -p "const p = require('./package.json'); p.name + '@' + p.version")
           if npm view "$spec" version >/dev/null 2>&1; then
             echo "$spec is already on npm"
           else
-            npm publish
+            npm stage publish
           fi
