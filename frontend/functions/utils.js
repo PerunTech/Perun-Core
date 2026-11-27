@@ -21,6 +21,21 @@ export const replaceParamsWithBoundPropVals = (string, props) => {
   return string
 }
 
+const PLACEHOLDER = /\{([^}]+)\}/g
+
+export const isEmptyValue = (value) => value === undefined || value === null || value === ''
+
+// A url with each {FIELD} taken from the row; null while one of them is empty
+export const resolveUrl = (template, row) => {
+  if (!template) return null
+  let missing = false
+  const url = template.replace(PLACEHOLDER, (_, field) => {
+    if (isEmptyValue(row?.[field])) missing = true
+    return encodeURIComponent(row?.[field] ?? '')
+  })
+  return missing ? null : url
+}
+
 export function isJSON(value) {
   if (typeof value === 'object') return value !== null
   try {

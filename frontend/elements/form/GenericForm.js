@@ -136,6 +136,7 @@ class GenericForm extends React.Component {
     }
     const hideInternalLabel = !!(this.props.helpSectionId || this.props.helpContextSectionId || hasHelpCode(this.state.uischema))
     const helpCode = elementProps.uiSchema?.['ui:helpCode'] || null
+    const { filterByField, filterEndpoint } = elementProps.uiSchema || {}
     return (
       <DependencyDropdown
         customDependencyDropdownComponent={this.state.customDependencyDropdownComponent}
@@ -159,6 +160,9 @@ class GenericForm extends React.Component {
         spread='right'
         hideInternalLabel={hideInternalLabel}
         helpCode={helpCode}
+        filterByField={filterByField}
+        filterEndpoint={filterEndpoint}
+        rootPath={filterByField ? this.fieldScope(elementId).rowPath || [] : undefined}
       />
     )
   }

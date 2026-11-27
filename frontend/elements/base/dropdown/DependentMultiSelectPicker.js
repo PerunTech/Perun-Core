@@ -7,24 +7,10 @@ import { Loading } from '../../../components/ComponentsIndex';
 import GenericGrid from '../../grid/GenericGrid';
 import { pkidKey } from '../../grid/logic/rows';
 import { HEADER_ROW_HEIGHT, ROW_HEIGHT } from '../../grid/body/layout';
-import { getDynamicKey } from '../../../functions/utils';
+import { getDynamicKey, isEmptyValue, resolveUrl } from '../../../functions/utils';
 
-const PLACEHOLDER = /\{([^}]+)\}/g
 // Room for a horizontal scrollbar, so a short grid doesn't scroll vertically as well
 const SPARE = 18
-
-const isEmpty = (value) => value === undefined || value === null || value === ''
-
-// A url with each {FIELD} taken from the row; null while one of them is empty
-export const resolveUrl = (template, row) => {
-  if (!template) return null
-  let missing = false
-  const url = template.replace(PLACEHOLDER, (_, field) => {
-    if (isEmpty(row?.[field])) missing = true
-    return encodeURIComponent(row?.[field] ?? '')
-  })
-  return missing ? null : url
-}
 
 const rowsOf = (data) => (Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [])
 
@@ -129,7 +115,7 @@ function mapStateToProps(state, ownProps) {
   const { dependentOnField, dataUrl, fieldListUrl } = uiSchema || {}
   const row = (rowPath || []).reduce((node, key) => node?.[key], state[formId]?.formTableData)
   const sourceValue = dependentOnField ? row?.[dependentOnField] : undefined
-  const waiting = dependentOnField && isEmpty(sourceValue)
+  const waiting = dependentOnField && isEmptyValue(sourceValue)
   return {
     sourceValue,
     url: waiting ? null : resolveUrl(dataUrl, row),

@@ -5,10 +5,17 @@ import { store } from '../../../model'
 import { svConfig } from '../../../config';
 import { Dropdown, ComponentManager, alertUserResponse } from '../..';
 import { Loading } from '../../../components/ComponentsIndex';
-import { isValidArray, isValidObject, schemaAtPath, uiSchemaAtPath } from '../../../functions/utils';
+import { isEmptyValue, isValidArray, isValidObject, resolveUrl, schemaAtPath, uiSchemaAtPath } from '../../../functions/utils';
 import FieldHelpButton from '../../fieldHelp/FieldHelpButton';
 
 const getIn = (obj, keys) => keys.reduce((node, key) => node?.[key], obj)
+
+// filterEndpoint answers { enums, enumNames }, drawn as the codelist rows the root is otherwise drawn from
+const filteredRows = (data) => (data?.enums || []).map((value, i) => ({
+  'SVAROG_CODES.OBJECT_ID': value,
+  'SVAROG_CODES.CODE_VALUE': String(value),
+  'SVAROG_CODES.LABEL_CODE': data.enumNames?.[i] ?? value
+}))
 
 const setIn = (obj, [key, ...rest], value) => {
   const copy = Array.isArray(obj) ? [...obj] : (obj == null && typeof key === 'number') ? [] : { ...obj }
@@ -40,11 +47,16 @@ class DependentElements extends React.Component {
       loading: false,
       initialDropdown: null,
       dynamicDropdowns: [],
-      spread: this.props.spread || 'right'
+      spread: this.props.spread || 'right',
+      rootKey: ''
     }
     this.state = initialState
     // Bumped by a redraw or a pick, so a draw still in flight stops
     this.draw = 0
+    // Bumped by each request for the root's list, so only the latest is drawn
+    this.rootList = 0
+    // The filterEndpoint url the root's list was last asked for
+    this.listFor = this.props.filterUrl
     this.style = right
     this.additionalStyle = additionalStyle
     if (this.props.spread === 'down') {
@@ -248,9 +260,15 @@ class DependentElements extends React.Component {
     }
   }
 
+  componentDidUpdate(prevProps) {
+    this.followRecord(prevProps)
+    // filterByField changed, unless a redraw for the record has already asked for the list under its new value
+    if (this.props.filterUrl !== this.listFor) this.fetchInitialCodelist(undefined, true)
+  }
+
   // The record can arrive after mount, when the schema came first, and array rows can move. The chain's
   // own picks come back as formData too; they match what it shows, so they don't redraw it.
-  componentDidUpdate(prevProps) {
+  followRecord = (prevProps) => {
     // The chain's own writes edit formData in place, and rjsf may not redraw it with newer data, so the
     // same formData can hold values older than the chain's picks
     if (prevProps.formData === this.props.formData && prevProps.elementId === this.props.elementId) return
@@ -287,12 +305,48 @@ class DependentElements extends React.Component {
     }
   }
 
-  fetchInitialCodelist = (selectedVal) => {
-    const { elementId, triggerAutoDependentDropdownOnChange, disableInitialDependentDropdown } = this.props
+  // With refilter, filterByField changed: the root keeps the value it holds by then if the new list has it
+  fetchInitialCodelist = (selectedVal, refilter) => {
+    const { elementId, triggerAutoDependentDropdownOnChange, disableInitialDependentDropdown, filterUrl } = this.props
+    const restUrl = filterUrl ? `${window.server}${filterUrl}` : this.codelistUrl()
+    if (!restUrl) return
+    const draw = this.draw
+    const list = ++this.rootList
+    this.listFor = filterUrl
+    this.setState({ loading: true })
+    axios.get(restUrl).then((response) => {
+      this.setState({ loading: false })
+      // A pick made while a refilter was on its way doesn't stop it: the new list decides whether the pick stays
+      if (list !== this.rootList || (!refilter && draw !== this.draw) || !response?.data) return
+      const rows = filterUrl ? filteredRows(response.data) : response.data
+      const value = refilter ? this.keepRoot(rows) : selectedVal
+      // A select drawn anew for each list, or the browser would select another option once the selected one is gone
+      this.setState({ rootKey: filterUrl || '' })
+      this.generateInitialDropdown(rows, elementId, value, !refilter && triggerAutoDependentDropdownOnChange, disableInitialDependentDropdown)
+    }).catch((error) => {
+      console.error(error)
+      this.setState({ loading: false })
+      if (filterUrl) alertUserResponse({ response: error })
+    })
+  }
+
+  keepRoot = (rows) => {
+    const { root, levels, byId } = this.chain()
+    const value = this.valueOf(root, this.currentFormData())
+    if (isEmptyValue(value)) return undefined
+    if (rows.some(row => row['SVAROG_CODES.CODE_VALUE'] === String(value))) return String(value)
+    this.draw += 1
+    this.clearBelow(root.id, { levels, byId })
+    this.shown = { ...this.shown, [root.id]: '' }
+    this.clearFormData(root)
+    return undefined
+  }
+
+  codelistUrl = () => {
     let verbPath = svConfig.triglavRestVerbs.GET_TABLE_WITH_FILTER
     if (!verbPath) {
       console.warn('Missing GET TABLE WS in configuration')
-      return
+      return null
     }
     let codelistName
     if (this.isArraySchema()) {
@@ -307,22 +361,12 @@ class DependentElements extends React.Component {
     verbPath = verbPath.replace('%searchBy', 'PARENT_CODE_VALUE')
     verbPath = verbPath.replace('%searchForValue', codelistName)
     verbPath = verbPath.replace('%rowlimit', '0')
-    const restUrl = svConfig.restSvcBaseUrl + verbPath
-    const draw = this.draw
-    this.setState({ loading: true })
-    axios.get(restUrl).then((response) => {
-      this.setState({ loading: false })
-      if (draw === this.draw && response?.data) {
-        this.generateInitialDropdown(response.data, elementId, selectedVal, triggerAutoDependentDropdownOnChange, disableInitialDependentDropdown)
-      }
-    }).catch((error) => {
-      console.error(error)
-      this.setState({ loading: false })
-    })
+    return svConfig.restSvcBaseUrl + verbPath
   }
 
   componentWillUnmount = () => {
     this.draw += 1
+    this.rootList += 1
     if (!this.isArraySchema()) return
 
     const { root, fields, levels } = this.chain()
@@ -495,6 +539,18 @@ class DependentElements extends React.Component {
 
   clearFormData = (level) => this.writeLevel(level, undefined, true)
 
+  // Every level below this one, drawn yet or not: a value there belonged to the old pick
+  clearBelow = (elementId, { levels, byId }) => {
+    const below = levels.filter(other => this.ancestors(other, byId).includes(elementId))
+    if (below.length === 0) return
+    const removed = new Set(below.map(other => other.id))
+    this.setState(state => ({ dynamicDropdowns: state.dynamicDropdowns.filter(entry => !removed.has(entry.id)) }))
+    below.forEach(other => {
+      this.shown = { ...this.shown, [other.id]: '' }
+      this.clearFormData(other)
+    })
+  }
+
   // A pick of the user's: what was still being drawn before it is out of date
   onSelect = (elementId, isInitial) => {
     this.draw += 1
@@ -506,17 +562,7 @@ class DependentElements extends React.Component {
     const { levels, byId } = this.chain()
     const level = byId[elementId]
     if (!level) return
-
-    // Every level below this one, drawn yet or not: a value there belonged to the old pick
-    const below = levels.filter(other => this.ancestors(other, byId).includes(elementId))
-    if (below.length > 0) {
-      const removed = new Set(below.map(other => other.id))
-      this.setState(state => ({ dynamicDropdowns: state.dynamicDropdowns.filter(entry => !removed.has(entry.id)) }))
-      below.forEach(other => {
-        this.shown = { ...this.shown, [other.id]: '' }
-        this.clearFormData(other)
-      })
-    }
+    this.clearBelow(elementId, { levels, byId })
 
     // Dropdowns only: configuration inputs share these element IDs.
     let el
@@ -682,16 +728,20 @@ class DependentElements extends React.Component {
     return (
       <React.Fragment>
         {this.state.loading && <Loading />}
-        {this.state.initialDropdown?.(this.locked(this.rootLevel()))}
+        <React.Fragment key={this.state.rootKey}>{this.state.initialDropdown?.(this.locked(this.rootLevel()))}</React.Fragment>
         {dropdowns.map(entry => entry.draw(this.locked(entry.level)))}
       </React.Fragment>
     )
   }
 }
 
-function mapStateToProps(state) {
+// filterByField is read from the store: rjsf doesn't redraw the root when another field of its row or section changes
+function mapStateToProps(state, ownProps) {
+  const { formId, rootPath, filterByField, filterEndpoint } = ownProps
+  const holder = filterByField && formId ? getIn(state[formId]?.formTableData, rootPath || []) : undefined
   return {
-    svSession: state.security.svSession
+    svSession: state.security.svSession,
+    filterUrl: isEmptyValue(holder?.[filterByField]) ? null : resolveUrl(filterEndpoint, holder)
   }
 }
 
