@@ -5,6 +5,9 @@ import { wasReported } from '../../functions/reportedErrors'
 // sweetalert2 warns about these on a toast whenever the key is present, even undefined.
 const NOT_FOR_TOASTS = ['allowOutsideClick', 'heightAuto', 'backdrop']
 
+// On an alert whose only button is OK, closing it with Esc means OK too: onConfirm usually resets a form's save state.
+const closedByUser = ({ dismiss }) => [Swal.DismissReason.esc, Swal.DismissReason.close, Swal.DismissReason.backdrop].includes(dismiss)
+
 export const alertUserV2 = (params) => {
   const {
     type, title, message, allowOutsideClick, allowEscapeKey, html,
@@ -43,8 +46,9 @@ export const alertUserV2 = (params) => {
   }
   if (options.toast) NOT_FOR_TOASTS.forEach(key => delete options[key])
 
+  const onlyOk = (showConfirm ?? true) && !showCancel && !showDeny && !(onCancel instanceof Function)
   Swal.fire(options).then(value => {
-    if (value.isConfirmed && onConfirm instanceof Function) {
+    if ((value.isConfirmed || (onlyOk && closedByUser(value))) && onConfirm instanceof Function) {
       onConfirm()
     } else if (value.isDismissed && onCancel instanceof Function) {
       onCancel()
@@ -93,7 +97,7 @@ export const alertUserResponse = (params) => {
     heightAuto: false,
     confirmButtonColor: confirmButtonColor || '#7cd1f9'
   }).then(value => {
-    if (value.isConfirmed && onConfirm instanceof Function) {
+    if ((value.isConfirmed || closedByUser(value)) && onConfirm instanceof Function) {
       onConfirm()
     }
   })

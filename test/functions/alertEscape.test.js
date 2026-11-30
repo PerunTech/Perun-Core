@@ -2,6 +2,9 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import Swal from 'sweetalert2'
 import { keepEscapeInAlerts } from '../../frontend/functions/alertEscape'
+import { alertUserResponse } from '../../frontend/elements/util/alertUserV2'
+
+vi.mock('../../frontend/functions/utils', () => ({ isJSON: () => false }))
 
 const pressEscape = (target) => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
 
@@ -28,6 +31,15 @@ describe('keepEscapeInAlerts', () => {
     const result = Swal.fire({ title: 'Saved', heightAuto: false })
     pressEscape(modal)
     await expect(result).resolves.toMatchObject({ isDismissed: true, dismiss: Swal.DismissReason.esc })
+    expect(modalEsc).not.toHaveBeenCalled()
+  })
+
+  it("runs the OK of a save response's alert that Esc closed", async () => {
+    openModal()
+    const resetSaveState = vi.fn()
+    alertUserResponse({ response: { data: { type: 'SUCCESS', title: 'Saved' } }, onConfirm: resetSaveState })
+    pressEscape(modal)
+    await vi.waitFor(() => expect(resetSaveState).toHaveBeenCalledOnce())
     expect(modalEsc).not.toHaveBeenCalled()
   })
 
