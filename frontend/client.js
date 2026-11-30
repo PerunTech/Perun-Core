@@ -18,6 +18,7 @@ import * as elements from './elements';
 import { Button, DependencyDropdown, Dropdown, InputElement } from './elements'
 import { rejectedResponse } from './functions/rejectedResponse';
 import { wasReported } from './functions/reportedErrors';
+import { keepEscapeInAlerts } from './functions/alertEscape';
 import { Configurator } from './loadConfiguration';
 import { router } from './routes/Router';
 import Routes from './routes/Routes';
@@ -62,6 +63,8 @@ axios.interceptors.request.use((config) => {
 })
 
 axios.interceptors.response.use((res) => res, rejectedResponse);
+
+keepEscapeInAlerts()
 
 const app = document.getElementById('app');
 // The one root, which <Loading /> and <App /> take turns in.
