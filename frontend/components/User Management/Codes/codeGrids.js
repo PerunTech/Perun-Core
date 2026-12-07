@@ -33,7 +33,11 @@ const HeldBy = ({ row }) => {
   const text = groups ? String(groups) : formatMessage({ id: 'perun.codes.held_by_none' })
   return (
     <span className={groups ? undefined : 'people-faint'}>
-      {direct ? `${text} · ${formatMessage({ id: 'perun.codes.direct_holders' }, { count: direct })}` : text}
+      <Aside
+        text={text}
+        aside={direct ? formatMessage({ id: 'perun.codes.direct_short' }, { count: direct }) : undefined}
+        title={direct ? formatMessage({ id: 'perun.codes.direct_holders' }, { count: direct }) : undefined}
+      />
     </span>
   )
 }
@@ -45,7 +49,7 @@ export const catalogColumns = (t) => [
     ...codes(KINDS.map(kind => ({ value: kind, text: t(`perun.codes.kind_${kind}`) })))
   }),
   column(t, `${PERMISSION_CODES}.LEVEL`, { width: 110, ...codes(LEVEL_OPTIONS) }),
-  column(t, `${PERMISSION_CODES}.HELD_BY`, { width: 130, formatter: HeldBy })
+  column(t, `${PERMISSION_CODES}.HELD_BY`, { width: 160, formatter: HeldBy })
 ]
 
 export const catalogRows = (data, { kinds, onlyHeld, t }) => data.acls.filter(acl => kinds.has(acl.kind))
