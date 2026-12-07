@@ -11,7 +11,7 @@ import { accessState } from '../People/accessRoutes'
 import { isAmbiguous } from '../People/aclCatalog'
 import { sameId, sortPeople } from '../People/people'
 import { effectColumns, effectRows, fitHeight, withAside } from '../People/grids'
-import { Banner, quietSuccess, useLabels } from '../People/ui'
+import { Banner, InspectorHead, Split, ViewSwitch, quietSuccess, useLabels } from '../People/ui'
 import { uniqueMembers } from './GroupMembers'
 import {
   effectSummary, emptyEdits, groupLevels, levelCode, memberEffects, planGroupEdit, pruneEdits
@@ -43,6 +43,8 @@ const GroupPermissions = ({ svSession, group, acl }) => {
   const [loaded, setLoaded] = useState(() => new Map())
   const [loadAll, setLoadAll] = useState(false)
   const [viewing, setViewing] = useState(null)
+  const [view, setView] = useState('levels')
+  const [clicks, setClicks] = useState(0)
   const { data } = acl
 
   const label = useMemo(() => (row) => tableLabel(row, messages), [messages])
@@ -59,6 +61,9 @@ const GroupPermissions = ({ svSession, group, acl }) => {
   useEffect(() => {
     if (acl.failed) setBusy(false)
   }, [acl.failed])
+  useEffect(() => {
+    if (!staged) setView(current => (current === 'pending' ? 'levels' : current))
+  }, [staged])
 
   useEffect(() => {
     if (!svSession) return
@@ -185,6 +190,7 @@ const GroupPermissions = ({ svSession, group, acl }) => {
     const table = label(pickedTable)
     return (
       <section className='people-level-editor'>
+        <InspectorHead title={table} onClose={() => setPicked(null)} />
         <h4>{t('perun.groups.level_on', { group: group.name, table })}</h4>
         <div className='people-level-picker' role='group' aria-label={t('perun.groups.level_on', { group: group.name, table })} style={{ display: 'inline-flex', flexWrap: 'wrap' }}>
           {LEVELS.map((name, level) => (
@@ -232,119 +238,164 @@ const GroupPermissions = ({ svSession, group, acl }) => {
     return parts.join(' ')
   }
 
+  const shown = view === 'pending' && !staged ? 'levels' : view
+  const bar = staged && (
+    <div className='people-pending-bar' style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+      <span style={{ flex: '1 1 240px' }}>
+        <b>{t('perun.groups.pending_count', { count: pending.length })}</b>
+        {wanted && !summary.pending && <span className='people-faint'> · {t('perun.groups.pending_reach', { count: summary.affected, total: summary.total })}</span>}
+      </span>
+      {shown !== 'pending' && <button type='button' className='people-btn' onClick={() => setView('pending')}>{t('perun.groups.review')}</button>}
+      <button type='button' className='people-btn primary' disabled={busy} onClick={save}>{t('perun.groups.save')}</button>
+      <button type='button' className='people-btn ghost' disabled={busy} onClick={() => setEdits(emptyEdits())}>{t('perun.groups.discard')}</button>
+    </div>
+  )
+
+  const levelFilters = () => (
+    <>
+      <button type='button' className={`people-filter${onlySet ? ' on' : ''}`} aria-pressed={onlySet} onClick={() => toggle(setOnlySet)}>
+        {t('perun.groups.only_set')}
+      </button>
+      <button type='button' className={`people-filter${showSystem ? ' on' : ''}`} aria-pressed={showSystem} onClick={() => toggle(setShowSystem)}>
+        {t('perun.people.system_tables', { count: tables.filter(table => table.system).length })}
+      </button>
+      <span className='people-faint' style={{ marginLeft: 'auto' }}>
+        {t('perun.groups.tables_set', { count: levels.size, total: tables.length })}
+      </span>
+    </>
+  )
+
+  const levelsView = () => (
+    <Split
+      key='levels'
+      label={t('perun.groups.level_inspector')}
+      focusKey={pickedTable ? `${pickedTable.id}:${clicks}` : null}
+      inspector={pickedTable ? levelPanel() : <p className='people-inspector-empty'>{t('perun.groups.pick_table')}</p>}
+      footer={bar}
+      list={height => (
+        <ExportableGrid
+          id={`LEVELS_${fileSafe(group.name)}`}
+          gridType='SEARCH_GRID_DATA'
+          configTableName={levelCols}
+          dataTableName={levelData}
+          minHeight={height}
+          onRowClickFunct={(_grid, _rowIdx, row) => {
+            setPicked(row[`${GROUP_LEVELS}.PKID`])
+            setClicks(count => count + 1)
+          }}
+        />
+      )}
+    />
+  )
+
+  const codesView = () => (
+    <Split
+      key='codes'
+      footer={bar}
+      list={height => (
+        <section className='people-other'>
+          {codeData.length
+            ? (
+              <CodeActionsContext.Provider value={codeActions}>
+                <GenericGrid
+                  id={`${prefix}_CODES`}
+                  gridType='SEARCH_GRID_DATA'
+                  configTableName={codeCols}
+                  dataTableName={codeData}
+                  minHeight={height}
+                />
+              </CodeActionsContext.Provider>
+            )
+            : <p className='people-note'>{t('perun.groups.no_other_codes', { group: group.name })}</p>}
+          <div className='people-add-group' style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+            <div style={{ flex: '1 1 240px', minWidth: 0 }}>
+              <Select
+                options={grantOptions}
+                value={adding}
+                simpleValue
+                onChange={value => setAdding(value || '')}
+                placeholder={t('perun.groups.pick_code')}
+                noResultsText={t('perun.groups.no_codes_left')}
+                aria-label={t('perun.groups.pick_code')}
+              />
+            </div>
+            <button type='button' className='people-btn' disabled={busy || !adding} onClick={stageGrant}>
+              {t('perun.groups.add_code')}
+            </button>
+          </div>
+          {leftOut > 0 && <p className='people-note'>{t('perun.groups.ambiguous_left_out', { count: leftOut })}</p>}
+        </section>
+      )}
+    />
+  )
+
+  const pendingView = () => (
+    <>
+      <section className='people-pending'>
+        <h4>{t('perun.groups.pending', { group: group.name })}</h4>
+        <GenericGrid
+          id={`${prefix}_PENDING`}
+          gridType='SEARCH_GRID_DATA'
+          configTableName={effectCols}
+          dataTableName={pending}
+          minHeight={fitHeight(pending.length, 6)}
+        />
+        <h5>{t('perun.groups.reach_title')}</h5>
+        <p className='people-reach-status' role='status'>{reachStatus()}</p>
+        {members?.length > LARGE && !loadAll && (
+          <button type='button' className='people-btn' onClick={() => setLoadAll(true)}>
+            {t('perun.groups.reach_load', { count: members.length })}
+          </button>
+        )}
+        {wanted && reach.length > 0 && (
+          <>
+            <p className='people-note'>{t('perun.groups.reach_pick')}</p>
+            <GenericGrid
+              id={`${prefix}_REACH`}
+              gridType='SEARCH_GRID_DATA'
+              configTableName={reachCols}
+              dataTableName={reach}
+              minHeight={fitHeight(reach.length, 6)}
+              onRowClickFunct={(_grid, _rowIdx, row) => setViewing(row[`${GROUP_REACH}.PKID`])}
+            />
+          </>
+        )}
+        {viewed && (
+          <div className='people-effect'>
+            <h5>{t('perun.groups.reach_for', { user: viewed.person.userName })}</h5>
+            <GenericGrid
+              key={viewed.person.id}
+              id={`${prefix}_REACH_EFFECT`}
+              gridType='SEARCH_GRID_DATA'
+              configTableName={effectCols}
+              dataTableName={viewedRows}
+              minHeight={fitHeight(viewedRows.length, 6)}
+            />
+          </div>
+        )}
+      </section>
+      {bar}
+    </>
+  )
+
+  const views = [
+    { value: 'levels', text: t('perun.groups.view_levels', { count: levels.size }) },
+    { value: 'codes', text: t('perun.groups.view_codes', { count: codeData.length }) },
+    ...(staged ? [{ value: 'pending', text: t('perun.groups.view_pending', { count: pending.length }) }] : [])
+  ]
+  let body
+  if (shown === 'codes') body = codesView()
+  else if (shown === 'pending') body = pendingView()
+  else body = levelsView()
+
   return (
     <div className='people-group-permissions'>
       {group.name === ADMINISTRATORS && <Banner title={t('perun.groups.admin_title')}>{t('perun.groups.admin_text')}</Banner>}
-      <h4>{t('perun.groups.table_levels')}</h4>
       <div className='people-toolbar' style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-        <button type='button' className={`people-filter${onlySet ? ' on' : ''}`} aria-pressed={onlySet} onClick={() => toggle(setOnlySet)}>
-          {t('perun.groups.only_set')}
-        </button>
-        <button type='button' className={`people-filter${showSystem ? ' on' : ''}`} aria-pressed={showSystem} onClick={() => toggle(setShowSystem)}>
-          {t('perun.people.system_tables', { count: tables.filter(table => table.system).length })}
-        </button>
-        <span className='people-faint' style={{ marginLeft: 'auto' }}>
-          {t('perun.groups.tables_set', { count: levels.size, total: tables.length })}
-        </span>
+        <ViewSwitch label={t('perun.groups.permission_views')} views={views} value={shown} onChange={setView} />
+        {shown === 'levels' && levelFilters()}
       </div>
-      <p className='people-note'>{t('perun.groups.pick_table')}</p>
-      <ExportableGrid
-        id={`LEVELS_${fileSafe(group.name)}`}
-        gridType='SEARCH_GRID_DATA'
-        configTableName={levelCols}
-        dataTableName={levelData}
-        heightRatio={0.45}
-        onRowClickFunct={(_grid, _rowIdx, row) => setPicked(row[`${GROUP_LEVELS}.PKID`])}
-      />
-      {pickedTable && levelPanel()}
-      <section className='people-other'>
-        <h4>{t('perun.groups.other_codes')}</h4>
-        {codeData.length
-          ? (
-            <CodeActionsContext.Provider value={codeActions}>
-              <GenericGrid
-                id={`${prefix}_CODES`}
-                gridType='SEARCH_GRID_DATA'
-                configTableName={codeCols}
-                dataTableName={codeData}
-                minHeight={fitHeight(codeData.length)}
-              />
-            </CodeActionsContext.Provider>
-          )
-          : <p className='people-note'>{t('perun.groups.no_other_codes', { group: group.name })}</p>}
-        <div className='people-add-group' style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-          <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-            <Select
-              options={grantOptions}
-              value={adding}
-              simpleValue
-              onChange={value => setAdding(value || '')}
-              placeholder={t('perun.groups.pick_code')}
-              noResultsText={t('perun.groups.no_codes_left')}
-              aria-label={t('perun.groups.pick_code')}
-            />
-          </div>
-          <button type='button' className='people-btn' disabled={busy || !adding} onClick={stageGrant}>
-            {t('perun.groups.add_code')}
-          </button>
-        </div>
-        {leftOut > 0 && <p className='people-note'>{t('perun.groups.ambiguous_left_out', { count: leftOut })}</p>}
-      </section>
-      {staged && (
-        <section className='people-pending'>
-          <h4>{t('perun.groups.pending', { group: group.name })}</h4>
-          <GenericGrid
-            id={`${prefix}_PENDING`}
-            gridType='SEARCH_GRID_DATA'
-            configTableName={effectCols}
-            dataTableName={pending}
-            minHeight={fitHeight(pending.length, 6)}
-          />
-          <h5>{t('perun.groups.reach_title')}</h5>
-          <p className='people-reach-status' role='status'>{reachStatus()}</p>
-          {members?.length > LARGE && !loadAll && (
-            <button type='button' className='people-btn' onClick={() => setLoadAll(true)}>
-              {t('perun.groups.reach_load', { count: members.length })}
-            </button>
-          )}
-          {wanted && reach.length > 0 && (
-            <>
-              <p className='people-note'>{t('perun.groups.reach_pick')}</p>
-              <GenericGrid
-                id={`${prefix}_REACH`}
-                gridType='SEARCH_GRID_DATA'
-                configTableName={reachCols}
-                dataTableName={reach}
-                minHeight={fitHeight(reach.length, 6)}
-                onRowClickFunct={(_grid, _rowIdx, row) => setViewing(row[`${GROUP_REACH}.PKID`])}
-              />
-            </>
-          )}
-          {viewed && (
-            <div className='people-effect'>
-              <h5>{t('perun.groups.reach_for', { user: viewed.person.userName })}</h5>
-              <GenericGrid
-                key={viewed.person.id}
-                id={`${prefix}_REACH_EFFECT`}
-                gridType='SEARCH_GRID_DATA'
-                configTableName={effectCols}
-                dataTableName={viewedRows}
-                minHeight={fitHeight(viewedRows.length, 6)}
-              />
-            </div>
-          )}
-        </section>
-      )}
-      {staged && (
-        <div className='people-pending-bar' style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-          <span style={{ flex: '1 1 240px' }}>
-            <b>{t('perun.groups.pending_count', { count: pending.length })}</b>
-            {wanted && !summary.pending && <span className='people-faint'> · {t('perun.groups.pending_reach', { count: summary.affected, total: summary.total })}</span>}
-          </span>
-          <button type='button' className='people-btn primary' disabled={busy} onClick={save}>{t('perun.groups.save')}</button>
-          <button type='button' className='people-btn ghost' disabled={busy} onClick={() => setEdits(emptyEdits())}>{t('perun.groups.discard')}</button>
-        </div>
-      )}
+      {body}
     </div>
   )
 }

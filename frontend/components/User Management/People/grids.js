@@ -200,13 +200,6 @@ export const accessRows = (rows, { bypass, label, t }) => rows.map(row => {
   }
 })
 
-export const grantColumns = (t) => [
-  column(t, `${GRANTS}.LEVEL`, { width: 130, ...codes(LEVEL_OPTIONS) }),
-  column(t, `${GRANTS}.CODE`),
-  column(t, `${GRANTS}.THROUGH`, { formatter: GrantSources }),
-  column(t, `${GRANTS}.EFFECT`)
-]
-
 export const grantRows = (row, t) => row.grants.map(grant => {
   const effect = grantEffect(grant, row)
   const sources = grantSources(grant, t)
