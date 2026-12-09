@@ -15,7 +15,8 @@ let arrayOfBundles
 class ModuleMenu extends React.Component {
   constructor(props) {
     super(props)
-    this.state = { cards: {}, loading: false, hasCardForDirectAccess: false }
+    // Loading until the card list is in and every plugin script has loaded or failed.
+    this.state = { cards: {}, loading: true, hasCardForDirectAccess: false }
     this.server = getServerOrigin();
 
     // Mutable and owned by pluginManager, so not in state.
@@ -40,6 +41,9 @@ class ModuleMenu extends React.Component {
 
   getConfigCards = () => {
     this.loadModuleCardsConfig().then(res => {
+      if (!res?.data?.data?.length) {
+        this.setState({ loading: false })
+      }
       if (res?.data?.data) {
         const data = res.data
         store.dispatch({ type: 'GET_MODULE_LINKS', payload: { data } })
@@ -69,6 +73,7 @@ class ModuleMenu extends React.Component {
       }
     }).catch((err) => {
       console.error(err)
+      this.setState({ loading: false })
       alertUserResponse({ response: err })
     })
   }
@@ -276,15 +281,17 @@ class ModuleMenu extends React.Component {
             resolutions,
             this.recalcExecutables(data, resolutions));
 
-          next.length > 0 && this.loadPlugins(next)
+          next.length > 0 ? this.loadPlugins(next) : this.setState({ loading: false })
         })
         .catch(err => {
           console.log(err)
           localStorage.setItem('hasError', true)
+          this.setState({ loading: false })
         })
     } else {
       config.forEach(plugin =>
         console.warn(`Skipping plugin ${plugin.id}: its dependency ${plugin.deps[0]} is not available.`))
+      this.setState({ loading: false })
     }
   }
   setLegacyNaits(plugin) {
