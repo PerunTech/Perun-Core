@@ -6,13 +6,25 @@ import { ComponentManager, GenericForm, axios } from '../../../client'
 import { ReactBootstrap, Icon, alertUserResponse, alertUserV2 } from '../../../elements'
 import { JsonEditor } from '../../JsonEditor'
 import SvarogFieldsPanel from './SvarogFieldsPanel'
-import { parseDbDataArray, normalizeField, formDataToDbDataObject, applyFormDataOverrides, downloadJson, FIELD_UISCHEMA_OVERRIDE, isTrue, FLAG_META } from './svarogTableUtils'
+import {
+  parseDbDataArray, normalizeField, downloadJson, buildNewTableExport, buildTableExport, exportProblems, fieldRecordProblems,
+  EXPORT_PROBLEMS, FIELD_UISCHEMA_OVERRIDE, isTrue, FLAG_META
+} from './svarogTableUtils'
+import { getParentTableName, getTableNames } from './svarogTablesApi'
 import InvertedMandatoryCheckbox from './InvertedMandatoryCheckbox'
 import GuiMetadataWidget from './GuiMetadataWidget'
 
 const FIELD_ADDITIONAL_WIDGETS = { InvertedMandatoryCheckbox }
 const { useReducer, useEffect, useRef } = React
 const { Modal } = ReactBootstrap
+
+// In place on every render, before rjsf draws the form: a fresh schema copy would lack it, and ui:order names it
+const addParentField = (jsonSchema, title, tableNames) => {
+  if (!jsonSchema?.properties) return
+  jsonSchema.properties.PARENT_NAME ??= { type: 'string' }
+  jsonSchema.properties.PARENT_NAME.title = title
+  jsonSchema.properties.PARENT_NAME.examples = tableNames
+}
 
 const SvarogTableFormWrapper = (props) => {
   const intl = useIntl()
@@ -29,10 +41,68 @@ const SvarogTableFormWrapper = (props) => {
 
   const guiMetadataRef = useRef(guiMetadata)
   guiMetadataRef.current = guiMetadata
+  // A ref, not state: a render the store starts before this component's own update must patch with the same list
+  const tableNamesRef = useRef([])
+
+  const { formInstance, formid, svSession } = props
+  const parentLabel = intl.formatMessage({ id: 'perun.admin_console.parent_table', defaultMessage: 'Parent table' })
+  addParentField(formInstance?.state?.formData, parentLabel, tableNamesRef.current)
+  const parentId = formInstance?.state?.formTableData?.PARENT_ID
 
   useEffect(() => {
     getObjectId()
   }, [])
+
+  useEffect(() => {
+    if (!svSession) return
+    let cancelled = false
+    getTableNames(svSession).then(names => {
+      if (cancelled) return
+      tableNamesRef.current = names
+      // rjsf redraws only for a schema that differs from the one it has, which the in-place patch never does
+      const schema = formInstance?.state?.formData
+      if (!schema?.properties) return
+      const next = { ...schema, properties: { ...schema.properties, PARENT_NAME: { ...schema.properties.PARENT_NAME, examples: names } } }
+      ComponentManager.setStateForComponent(formid, 'formData', next)
+      formInstance.setState({ formData: next })
+    }).catch(err => {
+      if (!cancelled) alertUserResponse({ response: err })
+    })
+    return () => { cancelled = true }
+  }, [svSession])
+
+  // The form shows the parent by name, so a confirm or an export of an existing table keeps it
+  useEffect(() => {
+    if (!svSession || !(parentId > 0)) return
+    let cancelled = false
+    getParentTableName(svSession, parentId).then(name => {
+      const current = formInstance?.state?.formTableData
+      if (cancelled || !name || !current || current.PARENT_NAME !== undefined) return
+      const updated = { ...current, PARENT_NAME: name }
+      ComponentManager.setStateForComponent(formid, 'formTableData', updated)
+      formInstance.setState({ formTableData: updated })
+    }).catch(err => {
+      if (!cancelled) alertUserResponse({ response: err })
+    })
+    return () => { cancelled = true }
+  }, [svSession, parentId])
+
+  const showProblems = (titleId, titleDefault, problems) => {
+    const list = document.createElement('ul')
+    list.style.textAlign = 'left'
+    for (const { code, values } of problems) {
+      const item = document.createElement('li')
+      item.textContent = intl.formatMessage({ id: `perun.admin_console.table_export_${code}`, defaultMessage: EXPORT_PROBLEMS[code] }, values)
+      list.appendChild(item)
+    }
+    alertUserV2({ type: 'warning', title: intl.formatMessage({ id: titleId, defaultMessage: titleDefault }), html: list })
+  }
+
+  const checkExport = (exportData) => {
+    const problems = exportProblems(exportData)
+    if (problems.length > 0) showProblems('perun.admin_console.table_export_problems', 'The table cannot be exported yet', problems)
+    return problems.length === 0
+  }
 
   useEffect(() => {
     if (!objectId || objectId === ' ') return
@@ -79,6 +149,9 @@ const SvarogTableFormWrapper = (props) => {
     return [...base, ...newFields.map(f => ({ ...f, _pending: true, _new: true }))]
       .sort((a, b) => (a.SORT_ORDER || 0) - (b.SORT_ORDER || 0))
   })()
+  // GenericForm keeps the addSaveFunction it was first given, so onSubmit reads the fields from here
+  const mergedFieldsRef = useRef(mergedFields)
+  mergedFieldsRef.current = mergedFields
 
   const { userId } = props.userInfo
 
@@ -100,88 +173,48 @@ const SvarogTableFormWrapper = (props) => {
     return key ? fmt(key) : cacheType
   })()
 
-  const exportJson = () => {
+  const openPreview = (exportData, serverJson, fileName) => {
+    if (checkExport(exportData)) setState({ exportPreview: exportData, exportServerJson: serverJson, exportFileName: fileName })
+  }
+
+  const exportJson = async () => {
+    const formData = props.admConsoleFormData
     if (!objectId || objectId === ' ') {
-      if (props.admConsoleFormData.length === 0) {
+      if (formData.length === 0) {
         alertUserV2({
           type: 'info',
           title: fmt('perun.admin_console.nothing_to_export'),
         })
-      } else {
-        const tableFormData = props.admConsoleFormData.find(item => item.recordType === 'TABLE')
-        const fieldFormDataEntries = props.admConsoleFormData.filter(item => item.recordType === 'FIELD' && !item.deleted)
-        const items = fieldFormDataEntries.map(fd => formDataToDbDataObject(fd, userId))
-        if (tableFormData) {
-          items.unshift(formDataToDbDataObject(tableFormData, userId))
-        }
-        const exportData = {
-          'com.prtech.svarog_common.DbDataArray': {
-            indexField: null,
-            filter: null,
-            items,
-            idxItems: []
-          }
-        }
-        setState({ exportPreview: exportData, exportServerJson: null, exportFileName: tableFormData?.TABLE_NAME || 'EXPORT_TABLE' })
+        return
       }
-    } else {
-      setState({ loading: true })
-      const { svSession } = props
-      const fieldsUrl = `${window.server}/WsCore/children/${svSession}/${objectId}/SVAROG_FIELDS`
-      const tableUrl = `${window.server}/WsCore/object/${svSession}/${objectId}/SVAROG_TABLES`
-
-      Promise.all([
-        axios.get(fieldsUrl),
-        axios.get(tableUrl)
-      ]).then(([fieldsRes, tableRes]) => {
-        setState({ loading: false })
-        const fieldsData = Array.isArray(fieldsRes?.data) ? fieldsRes.data : fieldsRes?.data ? [fieldsRes.data] : []
-        const tableData = tableRes?.data
-        const serverJson = fieldsData[0] ? JSON.parse(JSON.stringify(fieldsData[0])) : null
-        const dbDataArray = fieldsData[0]?.['com.prtech.svarog_common.DbDataArray']
-        if (dbDataArray && Array.isArray(dbDataArray.items)) {
-          const deletedFieldIds = props.admConsoleFormData
-            .filter(item => item.recordType === 'FIELD' && item.deleted)
-            .map(item => item.OBJECT_ID)
-          if (deletedFieldIds.length > 0) {
-            dbDataArray.items = dbDataArray.items.filter(item => {
-              const dbObj = item['com.prtech.svarog_common.DbDataObject']
-              return !dbObj || !deletedFieldIds.includes(dbObj.object_id)
-            })
-          }
-          const fieldOverrides = props.admConsoleFormData.filter(item => item.recordType === 'FIELD')
-          applyFormDataOverrides(dbDataArray.items, fieldOverrides)
-          const newFields = props.admConsoleFormData.filter(item => item.recordType === 'FIELD' && !item.OBJECT_ID && !item.deleted)
-          if (newFields.length > 0) {
-            dbDataArray.items.push(...newFields.map(fd => formDataToDbDataObject(fd, userId)))
-          }
-          if (tableData) {
-            const tableItem = Array.isArray(tableData) ? tableData : [tableData]
-            const serverDbDataArray = serverJson?.['com.prtech.svarog_common.DbDataArray']
-            if (serverDbDataArray) {
-              serverDbDataArray.items.unshift(...JSON.parse(JSON.stringify(tableItem)))
-            }
-            const tableOverrides = props.admConsoleFormData.filter(item => item.recordType === 'TABLE')
-            applyFormDataOverrides(tableItem, tableOverrides)
-            dbDataArray.items.unshift(...tableItem)
-          }
-        }
-        const exportData = fieldsData[0] || {}
-        const hasOverrides = props.admConsoleFormData.length > 0
-        setState({
-          exportPreview: exportData,
-          exportServerJson: hasOverrides ? serverJson : null,
-          exportFileName: selectedTableName
-        })
-      }).catch(err => {
-        console.error(err)
-        setState({ loading: false })
-        alertUserResponse({ response: err })
-      })
+      const table = formData.find(item => item.recordType === 'TABLE')
+      openPreview(buildNewTableExport(formData, userId), null, table?.TABLE_NAME || 'EXPORT_TABLE')
+      return
     }
+    setState({ loading: true })
+    let exported
+    try {
+      const [fieldsRes, tableRes] = await Promise.all([
+        axios.get(`${window.server}/WsCore/children/${svSession}/${objectId}/SVAROG_FIELDS`),
+        axios.get(`${window.server}/WsCore/object/${svSession}/${objectId}/SVAROG_TABLES`)
+      ])
+      const tableData = tableRes?.data
+      const parentId = tableData?.['com.prtech.svarog_common.DbDataObject']?.parent_id
+      const parentName = await getParentTableName(svSession, parentId)
+      const fieldsData = Array.isArray(fieldsRes?.data) ? fieldsRes.data[0] : fieldsRes?.data
+      exported = buildTableExport({ tableData, fieldsData, parentName, formData, userId })
+    } catch (err) {
+      console.error(err)
+      alertUserResponse({ response: err })
+      return
+    } finally {
+      setState({ loading: false })
+    }
+    openPreview(exported.exportData, formData.length > 0 ? exported.serverJson : null, selectedTableName)
   }
 
   const handleExportSave = (json) => {
+    if (!checkExport(json)) return
     downloadJson(json, exportFileName)
     const onClose = ComponentManager.getStateForComponent(props.formid, 'onClose')
     if (onClose) onClose()
@@ -203,7 +236,14 @@ const SvarogTableFormWrapper = (props) => {
   const onSubmit = () => {
     const { dispatch } = props
     const formData = ComponentManager.getStateForComponent(fieldFormId, 'formTableData')
-    dispatch({ type: 'ADD_ADM_CONSOLE_FORM_DATA', payload: { ...formData, OBJECT_ID: selectedFieldObjectId, GUI_METADATA: guiMetadataRef.current, recordType: 'FIELD' } })
+    const record = { ...formData, OBJECT_ID: selectedFieldObjectId, GUI_METADATA: guiMetadataRef.current, recordType: 'FIELD' }
+    // A field added here cannot be opened again, so it is checked before it joins the table
+    const problems = fieldRecordProblems(record, mergedFieldsRef.current)
+    if (problems.length > 0) {
+      showProblems('perun.admin_console.field_not_confirmed', 'The field cannot be confirmed yet', problems)
+      return
+    }
+    dispatch({ type: 'ADD_ADM_CONSOLE_FORM_DATA', payload: record })
     alertUserV2({
       type: 'info',
       title: fmt('perun.admin_console.field_change_confirmed'),
@@ -245,6 +285,7 @@ const SvarogTableFormWrapper = (props) => {
           <div className='stp-header'>
             <span className='stp-table-name'>{mergedTableData.TABLE_NAME}</span>
             {qualifier && <span className='stp-qualifier'>{qualifier}</span>}
+            {mergedTableData.PARENT_NAME && <span className='stp-qualifier'>{parentLabel}: {mergedTableData.PARENT_NAME}</span>}
             <button className='stp-edit-btn' onClick={() => setState({ editingTable: true })} title='Edit table'>
               <Icon name='IconPencil' size={18} />
             </button>

@@ -1,6 +1,10 @@
 export function admConsoleFormData (state = [], action) {
   switch (action.type) {
     case 'ADD_ADM_CONSOLE_FORM_DATA': {
+      // A table being created has no OBJECT_ID, so each confirm of its form replaces the last
+      if (action.payload.recordType === 'TABLE') {
+        return [...state.filter(item => item.recordType !== 'TABLE'), action.payload]
+      }
       if (!action.payload.OBJECT_ID) {
         return [...state, action.payload]
       }
