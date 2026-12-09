@@ -9,11 +9,11 @@ import { loadConfiguration } from './loadConfiguration'
 class _Configurator extends React.Component {
   constructor(props) {
     super(props)
-    this.state = { isFetching: false }
+    // Fetching from the first render, so the child mounts once, when its configuration is in.
+    this.state = { isFetching: true }
   }
 
   componentDidMount() {
-    this.setState({ isFetching: true })
     loadConfiguration(this.props.type, this.props.configPath)
     store.dispatch({ type: 'RESET_ACTIVE_MODULE_MENU_ITEM' })
   }

@@ -108,6 +108,23 @@ describe('persistStore', () => {
     expect(JSON.parse(storage.getItem('reduxPersist:intl'))).toEqual({ locale: 'mk_MK' })
   })
 
+  it("restores only a later call's slices, leaving the ones already restored as the app has changed them", () => {
+    const store = makeStore()
+    persistStore(store, { whitelist: ['security'] })
+    vi.runAllTimers()
+
+    store.dispatch({ type: 'login', svSession: 'new' })
+    persistStore(store, { whitelist: ['menu'] })
+    vi.runAllTimers()
+
+    expect(store.getState().security.svSession).toBe('new')
+    expect(store.getState().menu).toEqual({ open: true })
+    store.dispatch({ type: 'toggle' })
+    vi.runAllTimers()
+    expect(JSON.parse(storage.getItem('reduxPersist:security'))).toEqual({ svSession: 'new', user: null })
+    expect(JSON.parse(storage.getItem('reduxPersist:menu'))).toEqual({ open: false })
+  })
+
   it('puts back a slice the login page cleared, changed or not', () => {
     const store = makeStore()
     persistStore(store, { whitelist: ['security', 'intl'] })

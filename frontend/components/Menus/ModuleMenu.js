@@ -15,7 +15,8 @@ let arrayOfBundles
 class ModuleMenu extends React.Component {
   constructor(props) {
     super(props)
-    this.state = { cards: {}, loading: false, hasCardForDirectAccess: false }
+    // Loading until the card list is in and every plugin script has loaded or failed.
+    this.state = { cards: {}, loading: true, hasCardForDirectAccess: false }
     this.server = getServerOrigin();
 
     // Mutable and owned by pluginManager, so not in state.
@@ -40,6 +41,9 @@ class ModuleMenu extends React.Component {
 
   getConfigCards = () => {
     this.loadModuleCardsConfig().then(res => {
+      if (!res?.data?.data?.length) {
+        this.setState({ loading: false })
+      }
       if (res?.data?.data) {
         const data = res.data
         store.dispatch({ type: 'GET_MODULE_LINKS', payload: { data } })
@@ -69,6 +73,7 @@ class ModuleMenu extends React.Component {
       }
     }).catch((err) => {
       console.error(err)
+      this.setState({ loading: false })
       alertUserResponse({ response: err })
     })
   }
@@ -117,15 +122,26 @@ class ModuleMenu extends React.Component {
             resolutions,
             this.recalcExecutables(data, resolutions));
 
-          next.length > 0 && this.loadPlugins(next)
-          next.length === 0 && this.setState({ loading: false })
+          next.length > 0 ? this.loadPlugins(next) : this.directAccessSettled()
         })
         .catch(err => {
           console.log(err)
           this.setState({ loading: false, hasCardForDirectAccess: false })
           localStorage.setItem('hasError', true)
         })
+    } else {
+      this.directAccessSettled()
     }
+  }
+
+  // Nothing more can load: either the page is on its way to the plugin, or the module menu takes over.
+  directAccessSettled = () => {
+    const { id, plugins } = this.directAccess
+    this.directAccess = null
+    if (this.leaving) return
+    console.warn(`Could not open plugin ${id} directly, so the module menu is shown instead.`)
+    this.setState({ hasCardForDirectAccess: false })
+    this.loadPlugins(plugins)
   }
 
   depsFinder = (plugins, dependencies) => {
@@ -143,6 +159,7 @@ class ModuleMenu extends React.Component {
   }
 
   preparePluginsForDirectAccess = (directAccessPlugin, plugins) => {
+    this.directAccess = { id: directAccessPlugin.id, plugins }
     const deps = this.filterDeps(directAccessPlugin).deps;
     let depsObjects = []
     if (deps.length > 0) {
@@ -216,6 +233,7 @@ class ModuleMenu extends React.Component {
     if (plugin.id === 'naits')
       finalUrl = currentUrl + '/naits/index.html'
 
+    this.leaving = true
     return location.replace(finalUrl);
   }
 
@@ -276,16 +294,22 @@ class ModuleMenu extends React.Component {
             resolutions,
             this.recalcExecutables(data, resolutions));
 
-          next.length > 0 && this.loadPlugins(next)
+          next.length > 0 ? this.loadPlugins(next) : this.pluginsSettled()
         })
         .catch(err => {
           console.log(err)
           localStorage.setItem('hasError', true)
+          this.pluginsSettled()
         })
     } else {
       config.forEach(plugin =>
         console.warn(`Skipping plugin ${plugin.id}: its dependency ${plugin.deps[0]} is not available.`))
+      this.pluginsSettled()
     }
+  }
+
+  pluginsSettled = () => {
+    this.directAccess ? this.directAccessSettled() : this.setState({ loading: false })
   }
   setLegacyNaits(plugin) {
     return plugin && this.setState(state => ({
@@ -316,9 +340,10 @@ class ModuleMenu extends React.Component {
   render() {
     const { cards, loading, hasCardForDirectAccess } = this.state;
 
-    return loading ? <Loading /> : (
+    // Going straight to a plugin keeps Loading up until the page has left the menu.
+    return loading || hasCardForDirectAccess ? <Loading /> : (
       <div id='holderCards' className='holderCards'>
-        {!hasCardForDirectAccess ? <div id='mainGrid' className={'mainGrid'}>{Object.values(cards)}</div> : <></>}
+        <div id='mainGrid' className={'mainGrid'}>{Object.values(cards)}</div>
       </div>
     )
   }

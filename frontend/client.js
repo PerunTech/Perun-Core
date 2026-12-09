@@ -197,14 +197,19 @@ export function changeLanguageAndLocale(locale, language) {
   loadLanguage(language, locale)
 }
 
-export function persistBundleReducers(listOfBundleReducers) {
-  whitelist.push(...listOfBundleReducers)
+function keepSlices(slices) {
+  whitelist.push(...slices)
   persistConfig = {
     whitelist: [...whitelist]
   }
-  // At boot, the language to start in (functions/language.js); a module registering its reducers
-  // later reloads the labels in the one on screen
-  loadLanguage(currentLanguage() || initialLanguage())
 }
 
-persistBundleReducers(whitelistRoot)
+// Restores and keeps only the module's slices: going through loadLanguage would re-render the whole app.
+export function persistBundleReducers(listOfBundleReducers) {
+  keepSlices(listOfBundleReducers)
+  persistStore(redux.store, { whitelist: listOfBundleReducers })
+}
+
+keepSlices(whitelistRoot)
+// The language to start in (functions/language.js)
+loadLanguage(currentLanguage() || initialLanguage())
