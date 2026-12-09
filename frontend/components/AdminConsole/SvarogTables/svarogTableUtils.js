@@ -31,6 +31,8 @@ export const FLAG_META = [
 
 export const FIELD_UISCHEMA_OVERRIDE = {
   'ui:order': ['FIELD_NAME', 'LABEL_CODE', 'FIELD_TYPE', 'FIELD_SIZE', 'SORT_ORDER', 'CODE_LIST_MNEMONIC', 'IS_NULL', 'IS_UNIQUE', 'IS_PRIMARY_KEY', 'INDEX_NAME', '*'],
+  // The services title IS_NULL "Mandatory", so its box is ticked when the value is false
+  IS_NULL: { 'ui:widget': 'InvertedMandatoryCheckbox' },
 }
 
 // PARENT_NAME is not a SVAROG_TABLES column: SvarogTableFormWrapper adds it to the schema before the form renders
