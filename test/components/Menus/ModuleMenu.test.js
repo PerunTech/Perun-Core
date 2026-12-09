@@ -30,6 +30,7 @@ import { alertUserResponse } from '../../../frontend/elements'
 import ModuleMenu from '../../../frontend/components/Menus/ModuleMenu'
 
 const card = (id, deps = []) => ({ id, js: `${id}.js`, deps: JSON.stringify(deps), title: id, imgPath: `/${id}.png` })
+const direct = (id, deps) => ({ ...card(id, deps), cardDirectAccess: true })
 
 const arrive = (id) => act(async () => {
   plugins.registry[id] = { routes: [{ path: `/main/${id}` }] }
@@ -123,6 +124,92 @@ describe('ModuleMenu', () => {
     await mount()
     expect(loading()).toBe(false)
     expect(cards()).toEqual([])
+  })
+
+  describe('with a direct-access card', () => {
+    let replace
+    beforeEach(() => {
+      replace = vi.spyOn(window.location, 'replace').mockImplementation(() => {})
+    })
+
+    it('goes to the plugin once it and its dependencies load, with Loading up until the page leaves', async () => {
+      axios.get.mockResolvedValue({ data: { data: [card('a'), direct('x', ['a'])] } })
+      await mount()
+      await arrive('a')
+      await settle()
+      expect(Object.keys(plugins.pending)).toEqual(['x'])
+      expect(replace).not.toHaveBeenCalled()
+
+      await arrive('x')
+      await settle()
+      expect(replace).toHaveBeenCalledWith(expect.stringMatching(/#\/main\/x$/))
+      expect(loading()).toBe(true)
+    })
+
+    it('goes at once to a plugin already loaded', async () => {
+      plugins.registry = { x: { routes: [{ path: '/main/x' }] } }
+      axios.get.mockResolvedValue({ data: { data: [direct('x')] } })
+      await mount()
+      expect(replace).toHaveBeenCalledWith(expect.stringMatching(/#\/main\/x$/))
+      expect(loading()).toBe(true)
+    })
+
+    it('shows the module menu when the plugin depends on one missing from the list', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      axios.get.mockResolvedValue({ data: { data: [card('b'), direct('x', ['gone'])] } })
+      await mount()
+      expect(warn).toHaveBeenCalledWith('Could not open plugin x directly, so the module menu is shown instead.')
+      expect(Object.keys(plugins.pending)).toEqual(['b'])
+      expect(loading()).toBe(true)
+
+      await arrive('b')
+      await settle()
+      expect(loading()).toBe(false)
+      expect(cards()).toEqual(['b'])
+      expect(replace).not.toHaveBeenCalled()
+    })
+
+    it('sends the legacy naits card to its own page once its dependencies load, without loading a naits script', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      axios.get.mockResolvedValue({ data: { data: [card('spatial'), direct('naits', ['spatial'])] } })
+      await mount()
+      expect(Object.keys(plugins.pending)).toEqual(['spatial'])
+
+      await arrive('spatial')
+      await settle()
+      expect(replace).toHaveBeenCalledWith(expect.stringMatching(/\/naits\/index\.html$/))
+      expect(plugins.pending).toEqual({})
+      expect(loading()).toBe(true)
+      expect(warn).not.toHaveBeenCalled()
+    })
+
+    it('shows the module menu when a dependency is missing only from a later round', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      axios.get.mockResolvedValue({ data: { data: [card('a'), direct('x', ['a', 'gone'])] } })
+      await mount()
+      await arrive('a')
+      await settle()
+      expect(loading()).toBe(false)
+      expect(cards()).toEqual(['a'])
+      expect(replace).not.toHaveBeenCalled()
+    })
+
+    it("shows the module menu when a dependency's script fails", async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      axios.get.mockResolvedValue({ data: { data: [card('a'), direct('x', ['a']), card('b')] } })
+      await mount()
+      await fail('a')
+      await settle()
+      expect(Object.keys(plugins.pending).sort()).toEqual(['a', 'b'])
+
+      await fail('a')
+      await arrive('b')
+      await settle()
+      expect(plugins.pending).toEqual({})
+      expect(loading()).toBe(false)
+      expect(cards()).toEqual(['b'])
+      expect(replace).not.toHaveBeenCalled()
+    })
   })
 
   it('drops Loading when the card list fails, and alerts', async () => {
