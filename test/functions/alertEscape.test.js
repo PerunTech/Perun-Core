@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import Swal from 'sweetalert2'
 import { keepEscapeInAlerts } from '../../frontend/functions/alertEscape'
 import { alertUserResponse } from '../../frontend/elements/util/alertUserV2'
@@ -11,13 +11,20 @@ const pressEscape = (target) => target.dispatchEvent(new KeyboardEvent('keydown'
 describe('keepEscapeInAlerts', () => {
   let modal, modalEsc
 
-  beforeAll(() => keepEscapeInAlerts())
+  beforeAll(() => {
+    // SweetAlert's own timers can outlast the last test and fire once happy-dom is gone.
+    vi.useFakeTimers()
+    keepEscapeInAlerts()
+  })
+
+  afterAll(() => vi.useRealTimers())
 
   afterEach(async () => {
     document.removeEventListener('keydown', modalEsc)
     modal.remove()
     Swal.close()
     await vi.waitFor(() => expect(document.body.classList.contains('swal2-shown')).toBe(false))
+    await vi.runAllTimersAsync()
   })
 
   const openModal = () => {
