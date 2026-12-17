@@ -2,7 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import PropTypes from 'prop-types';
-import { Provider, connect } from 'react-redux';
+import { Provider, connect, useDispatch, useSelector } from 'react-redux';
 import axios from 'axios'
 import md5 from 'md5'
 import * as assets from './assets/index'; // eslint-disable-line
@@ -47,7 +47,7 @@ import { version } from '../package.json'
 
 export {
   version,
-  React, ReactDOM, createRoot, PropTypes, Provider, connect, Link, generatePath, router, pluginManager, redux, elements, utils, Configurator,
+  React, ReactDOM, createRoot, PropTypes, Provider, connect, useSelector, useDispatch, Link, generatePath, router, pluginManager, redux, elements, utils, Configurator,
   axios, Loading, createHashHistory, md5, Swal, IntlContext, useIntl,
   Form, Tooltip, Button, DependencyDropdown, Dropdown, InputElement, FormManager, GenericForm, ContextMenuPopup, CustomGridToolbar,
   ExportableGrid, GenericGrid, GridManager, ComponentManager, Modal, validator, wasReported,
@@ -131,7 +131,7 @@ const App = () => (
   </Provider>
 )
 
-window.core = { React, ReactDOM, createRoot, Provider, connect, Link, router, pluginManager, redux, elements, Configurator }
+window.core = { React, ReactDOM, createRoot, Provider, connect, useSelector, useDispatch, Link, router, pluginManager, redux, elements, Configurator }
 
 let appBootstrapPromise
 function waitForAppBootstrap() {
