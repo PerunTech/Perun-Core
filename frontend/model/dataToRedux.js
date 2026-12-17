@@ -6,7 +6,8 @@ import { store } from '.';
 import { svConfig } from '../config';
 import { wasReported } from '../functions/reportedErrors';
 
-axiosRetry(axios, { retries: 1 })
+// Never a POST: the server may have handled it and only the answer was lost.
+axiosRetry(axios, { retries: 1, retryCondition: axiosRetry.isIdempotentRequestError })
 
 export function busyToFalse(reducer, verb) {
   return {
