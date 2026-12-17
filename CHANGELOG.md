@@ -4,6 +4,50 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [4.5.9] - 2026-12-17
+
+### Upgrading from 4.5.8
+- **React 19**: react and react-dom are 19.3.1. Nothing perun-core exports was removed, but a module must not use what React 19 drops: `ReactDOM.render`, `findDOMNode`, legacy context (`contextTypes`) and string refs. `propTypes` are no longer checked at run time
+- **Backend**: User management needs a perun-core-services with the `get-permission-matrix-by-user` endpoints, and rich text documents need its `RICH_TEXT_DOC` and `RICH_TEXT_IMAGE` file types (both from 4.1.3-SNAPSHOT on)
+- **Styles**: the looks of User management (`perun-people.css`), the rich text editor, the guides, the workflow diagram and the sign-in field errors (`.input-error-message`) come from the deployment's assets. The old Groups, Privileges, AssignAcl and CreateAclCodes screens are gone
+- **Labels**: the new screens add labels to `en_USLabels.properties`; a label that is not in the database shows as its key
+- **Addresses**: the admin console's sections are routes, `/main/perun-core/<section>`; `/main/perun-core` and an unknown section go to `/main/perun-core/UserManagement`
+
+### New Features
+- **User management**: its tabs are Users, Groups, Permission codes and Access check, each with an address of its own
+  - A user's page shows what they can reach and through which groups, with their groups, profile and linked records, and a switch that enables or disables the account. A table's access level is changed there through the user's groups, with each route's side effects listed first
+  - A group's page has its permissions, members and details. Changes are staged and saved together, after showing whose access they change
+  - Permission codes lists every code with the groups holding it and checks a new one as it is typed; Access check says whether a user reaches a table or holds a code, and what would give it to them
+  - Details open in a panel beside the list, or under it on a narrow screen
+- **Rich text editor**: `RichTextEditor` and `RichTextView`, loaded on demand, with text and images pasted from Word; `useRichTextDocument` and `richTextDocuments` keep a document and its images on an object. All four are exported for the modules
+- **User guides**: a guide can be written as rich text and is then kept as an HTML page; the guide editor switches between Markdown and rich text, and a Markdown guide can be converted
+- **DependentMultiSelectPicker**: a GenericForm widget that shows a grid of rows to tick, loaded for a value picked in the same row
+- **Dependency dropdowns**: chains work in form sections, across sections and in arrays inside a form; `filterByField` and `filterEndpoint` filter a chain's root by another field of its row
+- **ExportableGrid**: `hiddenExports` and `GridManager.setHiddenExports` hide all or some of the export buttons
+- **Sign-in**: field errors are text under the field, read by screen readers and visible on touch screens, in place of a hover tooltip; the language picks are buttons, and `<html lang>` follows the language
+- **Redux hooks**: `useSelector` and `useDispatch` are exported beside `connect`, and on `window.core`, so a module can read the store and dispatch without `connect()`. A module that uses them runs only on servers with perun-core 4.5.9 or later
+
+### Bug Fixes
+- A GenericForm redraws when a module's input wrapper edits its form data in place, where a value picked in an array item showed late or was lost
+- Dependency dropdowns: a chain draws from form data that arrives after the form; removing, moving or copying an array row keeps each row's own values; a level with nothing to pick is left out; a read-only chain is locked, and so is the NOW button of a read-only date
+- A form with a GPS coordinate field no longer takes the app down when its data arrives after its schema
+- Esc on an alert over a modal closes the alert and not the modal, and counts as OK on an alert that has only OK, so a form no longer keeps its loader
+- Creating a user without a PIN works, the user form's own rules are checked before saving, and it asks for a default group
+- After sign-in the loader stays until the module menu's plugins are in, the card list is fetched once, and a direct-access plugin that cannot be opened falls back to the menu
+- A plugin whose dependency is not in the plugin list is skipped with a console warning at boot too, as the module menu already did
+- A grid no longer fetches again with an undefined session on logout
+- A POST is sent once when the connection drops, where it was sent again although the server may have handled the first; GETs are still retried. This covers the modules' requests too, and a search sent as POST now shows the connection dialog right away
+- The table editor exports files svarog can load and lists what it would refuse before the export; the field form's Mandatory box is ticked for a NOT NULL field, where ticking it made the column nullable
+
+### Build & Tooling
+- **npm**: releases are published to npm as `perun-core` from the GitHub mirror, staged for a maintainer's approval; candidates are not. The build's inputs are devDependencies, so installing the package brings only the bundle and its on-demand modules
+- **Bundle size**: `perun-core.js` is 1.76 MB (502 KB gzipped), up from 1.56 MB (441 KB); the rich text editor is an on-demand module beside it
+- **Node 26** builds the releases; `pnpm analyze` shows what the bundle is made of
+- **Unit tests**: 780, up from 332, with the GenericForm tests sharing workers and a compile cache
+- follow-redirects, ws, dompurify and vite moved past their advisories, and `pnpm audit` is clean
+
+---
+
 ## [4.5.8] - 2026-10-29
 
 ### Upgrading from 4.5.7

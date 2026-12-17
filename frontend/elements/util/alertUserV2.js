@@ -2,6 +2,12 @@ import Swal from 'sweetalert2'
 import { isJSON } from '../../functions/utils'
 import { wasReported } from '../../functions/reportedErrors'
 
+// sweetalert2 warns about these on a toast whenever the key is present, even undefined.
+const NOT_FOR_TOASTS = ['allowOutsideClick', 'heightAuto', 'backdrop']
+
+// On an alert whose only button is OK, closing it with Esc means OK too: onConfirm usually resets a form's save state.
+const closedByUser = ({ dismiss }) => [Swal.DismissReason.esc, Swal.DismissReason.close, Swal.DismissReason.backdrop].includes(dismiss)
+
 export const alertUserV2 = (params) => {
   const {
     type, title, message, allowOutsideClick, allowEscapeKey, html,
@@ -11,7 +17,7 @@ export const alertUserV2 = (params) => {
     timer, timerProgressBar, toast, backdrop, animation, theme, position, target
   } = params
 
-  Swal.fire({
+  const options = {
     icon: type,
     title,
     text: message,
@@ -37,8 +43,12 @@ export const alertUserV2 = (params) => {
     theme: theme || 'light',
     position: position || 'center',
     target: target || 'body'
-  }).then(value => {
-    if (value.isConfirmed && onConfirm instanceof Function) {
+  }
+  if (options.toast) NOT_FOR_TOASTS.forEach(key => delete options[key])
+
+  const onlyOk = (showConfirm ?? true) && !showCancel && !showDeny && !(onCancel instanceof Function)
+  Swal.fire(options).then(value => {
+    if ((value.isConfirmed || (onlyOk && closedByUser(value))) && onConfirm instanceof Function) {
       onConfirm()
     } else if (value.isDismissed && onCancel instanceof Function) {
       onCancel()
@@ -61,20 +71,18 @@ export const alertUserResponse = (params) => {
     alertType = 'error'
   }
   let title = response?.response?.data?.title || response?.data?.title || response?.title || response
-  // Check if the title is JSON, for cases when the response doesn't contain the `title` key
+  // A title that is JSON, for responses without a title key.
   if (isJSON(title)) {
     title = ''
   }
   let message = response?.response?.data?.message || response?.data?.message || response?.message || ''
-  // Check if the response Content-Type header includes text/html
-  // The additional check whether the response is JSON is needed since some services return JSON with the Content-Type set to text/html
+  // Some services send JSON as text/html.
   const responseIsHtml = responseContentType.includes('text/html') && !isJSON(finalResponse)
   if (responseIsHtml) {
     title = ''
     message = ''
   }
   let renderMessageAsHtml = false
-  // Check if the message contains a new line character (\n)
   if (message?.includes('\n')) {
     // Render it as HTML if it does, by replacing the new line with a <br /> element
     renderMessageAsHtml = true
@@ -89,7 +97,7 @@ export const alertUserResponse = (params) => {
     heightAuto: false,
     confirmButtonColor: confirmButtonColor || '#7cd1f9'
   }).then(value => {
-    if (value.isConfirmed && onConfirm instanceof Function) {
+    if ((value.isConfirmed || closedByUser(value)) && onConfirm instanceof Function) {
       onConfirm()
     }
   })

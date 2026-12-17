@@ -8,18 +8,17 @@ import HelpContext from '../fieldHelp/HelpContext';
 import Select from '../base/select/Select';
 import { labelBasePath } from '../../config/config';
 import { getFormData, saveFormData, dropLinkObjectsAction, store } from '../../model';
-import { WrapItUp, DependencyDropdown, DependentValueField, findWidget, findSectionName, alertUserV2, alertUserResponse } from '..';
+import { WrapItUp, DependencyDropdown, DependentValueField, DependentMultiSelectPicker, findWidget, findSectionName, alertUserV2, alertUserResponse } from '..';
 import { CustomOnchangeFunction } from './CustomOnchangeFunction'
 import PrintoutButtonWidget from './PrintoutButton'
 import validator from '@rjsf/validator-ajv8';
+import cloneDeep from 'lodash/cloneDeep'
 import { Loading } from '../../components/ComponentsIndex';
-import { getObjectValueByKey, isValidObject, getArrayIndexFromElementId, hasHelpCode, applySchemaDefaults } from '../../functions/utils';
+import { getObjectValueByKey, isValidObject, getArrayIndexFromElementId, hasHelpCode, applySchemaDefaults, locateArrayField, locateField, uiSchemaAtPath } from '../../functions/utils';
 let fieldName
 let fieldValue
 
-/* The CustomMultiSelectDropdown widget: its value is the values picked, comma separated. A value
-that arrives as an array is joined, and a missing one is set to '', as the widget did while it
-drew, now once the value has changed. */
+// Its value is the picks, comma separated: an array is joined and a missing value set to ''.
 function MultiSelectDropdown(props) {
   const { value, onChange } = props
   useLayoutEffect(() => {
@@ -82,7 +81,7 @@ class GenericForm extends React.Component {
       saveExecuted: false,
       deleteExecuted: false,
       alert: undefined,
-      bypassInputChange: this.props.bypassInputChange, // callback function to fetch (formdata, target-fieldName, target-fieldValue)
+      bypassInputChange: this.props.bypassInputChange, // (formData, fieldName, fieldValue)
       noValidate: this.props.noValidate || false,
       disabled: this.props.disabled
     }
@@ -101,33 +100,43 @@ class GenericForm extends React.Component {
       GPSCoordinate: this.GPSCoordinate.bind(this),
       DependencyDropdown: this.DependencyDropdown.bind(this),
       DependentValueField: this.DependentValueField.bind(this),
+      DependentMultiSelectPicker: this.DependentMultiSelectPicker.bind(this),
       PrintoutButton: this.PrintoutButton.bind(this)
     }
   }
 
   DependencyDropdown = (elementProps) => {
     const elementId = elementProps.id
+    const arrayField = locateArrayField(this.state.formData, elementId)
     let fieldCode, sectionName
     if (this.state.formData?.type === 'array') {
-      // elementId is "root_0_FIELDNAME"; strip "root_{index}_" to get the actual field name
+      // "root_0_FIELDNAME": strip "root_<index>_" for the field name.
       const withoutRoot = elementId.replace(/^root_/, '')
       fieldCode = withoutRoot.replace(/^\d+_/, '')
       sectionName = findSectionName(this.state.uischema, fieldCode)
+    } else if (arrayField) {
+      // An array inside the form, e.g. root_lab_request_0_LAB_OBJ_ID
+      fieldCode = arrayField.field
+      sectionName = null
     } else {
       const derivedCode = elementId.replace(/^root_/, '')
+      const keys = locateField(this.state.formData, elementId)
       if (this.state.uischema?.[derivedCode]) {
-        // Flat schema — derive fieldCode directly from element ID so each
-        // DependencyDropdown root gets its own correct fieldCode.
+        // A flat schema: each DependencyDropdown root takes its own fieldCode from the element id.
         fieldCode = derivedCode
         sectionName = null
+      } else if (keys?.length === 2 && this.state.uischema?.[keys[0]]?.[keys[1]]) {
+        // A section, e.g. root_control_program.scope_REGION_CODE; each section can hold roots of its own
+        sectionName = keys[0]
+        fieldCode = keys[1]
       } else {
-        // Sectioned schema — field is nested; fall back to findWidget.
         fieldCode = findWidget(this.state.uischema, 'ui:widget', 'DependencyDropdown')
         sectionName = findSectionName(this.state.uischema, fieldCode)
       }
     }
     const hideInternalLabel = !!(this.props.helpSectionId || this.props.helpContextSectionId || hasHelpCode(this.state.uischema))
     const helpCode = elementProps.uiSchema?.['ui:helpCode'] || null
+    const { filterByField, filterEndpoint } = elementProps.uiSchema || {}
     return (
       <DependencyDropdown
         customDependencyDropdownComponent={this.state.customDependencyDropdownComponent}
@@ -140,23 +149,48 @@ class GenericForm extends React.Component {
         elementId={elementId}
         sectionName={sectionName}
         fieldCode={fieldCode}
+        arrayScope={arrayField ? { arrayPath: arrayField.arrayPath, itemPath: arrayField.itemPath } : undefined}
         tableName={this.state.tableName}
         ddVerbPath={this.state.ddVerbPath}
         triggerAutoDependentDropdownOnChange={this.state.triggerAutoDependentDropdownOnChange}
         disableInitialDependentDropdown={this.state.disableInitialDependentDropdown}
+        readonly={elementProps.readonly}
+        disabled={elementProps.disabled}
+        formDisabled={this.state.disabled}
         spread='right'
         hideInternalLabel={hideInternalLabel}
         helpCode={helpCode}
+        filterByField={filterByField}
+        filterEndpoint={filterEndpoint}
+        rootPath={filterByField ? this.fieldScope(elementId).rowPath || [] : undefined}
       />
     )
   }
 
+  // A field's code and uiSchema, and the path of the array row or section holding it
+  fieldScope = (elementId) => {
+    const arrayField = locateArrayField(this.state.formData, elementId)
+    if (arrayField) {
+      const { arrayPath, index, itemPath, field } = arrayField
+      const rowPath = [...arrayPath, index, ...itemPath]
+      return { fieldCode: field, rowPath, fieldSchema: uiSchemaAtPath(this.state.uischema, rowPath)?.[field] }
+    }
+    if (this.state.formData?.type === 'array') {
+      const fieldCode = elementId.replace(/^root_/, '').replace(/^\d+_/, '')
+      return { fieldCode, rowPath: [parseInt(getArrayIndexFromElementId(elementId))], fieldSchema: this.state.uischema?.items?.[fieldCode] }
+    }
+    const keys = locateField(this.state.formData, elementId) || [elementId.replace(/^root_/, '')]
+    const sectionPath = keys.slice(0, -1)
+    const fieldCode = keys[keys.length - 1]
+    return { fieldCode, rowPath: sectionPath.length ? sectionPath : undefined, fieldSchema: uiSchemaAtPath(this.state.uischema, sectionPath)?.[fieldCode] }
+  }
+
+  DependentMultiSelectPicker = (elementProps) => (
+    <DependentMultiSelectPicker {...elementProps} formId={this.state.id} rowPath={this.fieldScope(elementProps.id).rowPath} />
+  )
+
   DependentValueField = (elementProps) => {
-    const elementId = elementProps.id
-    const isArray = this.state.formData?.type === 'array'
-    const withoutRoot = elementId.replace(/^root_/, '')
-    const fieldCode = isArray ? withoutRoot.replace(/^\d+_/, '') : withoutRoot
-    const fieldSchema = isArray ? this.state.uischema?.items?.[fieldCode] : this.state.uischema?.[fieldCode]
+    const { fieldCode, fieldSchema, rowPath } = this.fieldScope(elementProps.id)
     const { dependentOnField, codelistName } = fieldSchema || {}
 
     return (
@@ -166,7 +200,7 @@ class GenericForm extends React.Component {
         dependentOnField={dependentOnField}
         codelistName={codelistName}
         attributeName={fieldCode}
-        arrayIndex={isArray ? parseInt(getArrayIndexFromElementId(elementId)) : undefined}
+        rowPath={rowPath}
       />
     )
   }
@@ -257,7 +291,7 @@ class GenericForm extends React.Component {
     return (
       <div id={props.id + 'CustomDateWithNowButton'} className='custom-date'>
         {widgets.DateWidget(props)}
-        <button type='button' onClick={setCurrentDate} className='btn-success btn_save_form custom-date-btn'>
+        <button type='button' onClick={setCurrentDate} disabled={props.readonly || props.disabled} className='btn-success btn_save_form custom-date-btn'>
           {
             this.context.formatMessage(
               {
@@ -293,7 +327,6 @@ class GenericForm extends React.Component {
 
   CustomMultiSelectDropdown = (props) => <MultiSelectDropdown {...props} />
 
-  /* get config data for forms. */
   componentDidMount() {
     getFormData(this.state.id, 'FORM', this.state.method, this.state.uiSchemaConfigMethod, this.state.tableFormDataMethod, this.state.session, this.props.params)
   }
@@ -329,36 +362,11 @@ class GenericForm extends React.Component {
       this.forceUpdate()
     }
   }
-  // transform json schema forms with labels
   transformFormDataToLabels = () => {
-    // change tile props to labels
-    // if (nextProps.formData && nextProps.formData.properties) {
-    //   // uncoment to copy labels from dev console using copy(temp1)
-    //   /* let labelsToDevConsole = */ Object.entries(nextProps.formData.properties).map((e) => {
-    //     // return [`${labelBasePath}.form_labels.${e[0].toLowerCase()}=${e[1].title}`]
-    //     nextProps.formData.properties[e[0]].title = this.context.formatMessage({
-    //       id: `${labelBasePath}.form_labels.${e[0].toLowerCase()}`,
-    //       defaultMessage: `${labelBasePath}.form_labels.${e[0].toLowerCase()}`
-    //     })
-    //   })
-    //   // console.log(labelsToDevConsole)
-    // }
-    // if (nextProps.enableExcludedFields && nextProps.formWithExcluded && nextProps.formWithExcluded.properties && nextProps.formFieldsToBeEcluded) {
-    //   Object.entries(nextProps.formWithExcluded.properties).map((e) => {
-    //     nextProps.formWithExcluded.properties[e[0]].title = this.context.formatMessage({
-    //       id: `${labelBasePath}.form_labels.${e[0].toLowerCase()}`,
-    //       defaultMessage: `${labelBasePath}.form_labels.${e[0].toLowerCase()}`
-    //     })
-    //   })
-    // }
   }
 
   UNSAFE_componentWillReceiveProps(nextProps) {
-    // translate components
-    // translateComponents && this.transformFormDataToLabels(nextProps)
-    // Remove form fileds from config
     this.removeFormFields(nextProps)
-    // Refresh state if new labels are loaded
     if (nextProps.gridLang && (this.props.gridLang !== nextProps.gridLang)) {
       this.forceUpdate()
     }
@@ -414,38 +422,7 @@ class GenericForm extends React.Component {
     }
 
     let saved = false
-    // check if all dependecy dropdowns have values
-    // const fieldCode = findWidget(formData.uiSchema, 'ui:widget', 'DependencyDropdown')
-    // const sectionName = findSectionName(formData.uiSchema, fieldCode)
-    // const dataSection = formData.formData[sectionName]
-    // if (fieldCode) {
-    // Check primary dep ddl value
-    // if (!dataSection[fieldCode]) {
-    //   const el = document.getElementById(`root_${sectionName}_${fieldCode}`)
-    //   el.onchange = function () {
-    //     el.style.border = ''
-    //   }
-    //   el.style.border = '1px solid #d9230f'
-    //   return
-    // }
-    //   // Check for other dep ddl values that may be missing
-    //   for (const field in dataSection) {
-    //     if (dataSection.hasOwnProperty(field)) {
-    //       if (formData.uiSchema[sectionName][field] &&
-    //         formData.uiSchema[sectionName][field].dependentOn &&
-    //         !dataSection[field]) {
-    //         const el = document.getElementById(`root_${sectionName}_${field}`)
-    //         el.onchange = function () {
-    //           el.style.border = ''
-    //         }
-    //         el.style.border = '1px solid #d9230f'
-    //         return
-    //       }
-    //     }
-    //   }
-    // }
 
-    /* if flag customSave = true then escape default save  */
     if (this.state.customSave) {
       this.state.addSaveFunction(formData, this)
     } else {
@@ -455,7 +432,6 @@ class GenericForm extends React.Component {
       if (this.state.addSaveFunction !== null && this.state.addSaveFunction !== undefined) {
         this.state.addSaveFunction(formData, this)
       } else {
-        // calls default save if no function has been received as prop
         let defaultSaveParams = this.props.params
         defaultSaveParams = defaultSaveParams.filter(item => item.PARAM_NAME !== 'jsonString')
         defaultSaveParams.push({
@@ -554,7 +530,6 @@ class GenericForm extends React.Component {
       PARAM_NAME: 'jsonString',
       PARAM_VALUE: JSON.stringify(currentRecord)
     })
-    /* created customDeleteCallBack to handle closing modal or to extend logic of delete action */
     if (this.state.addDeleteFunction) {
       this.state.addDeleteFunction(this.state.id, 'DELETE_TABLE_OBJECT', this.state.session, params)
     } else {
@@ -570,14 +545,12 @@ class GenericForm extends React.Component {
     }
   }
 
-  /* on close button close only popup window. */
   windowClose(data) {
     if (this.state.addCloseFunction && this.state.addCloseFunction instanceof Function) {
       this.state.addCloseFunction(data)
     }
   }
 
-  /* translates errors under field in form */
   transformErrors(errors) {
     return errors.map((error) => {
       if (error.name === "type") {
@@ -587,7 +560,6 @@ class GenericForm extends React.Component {
     })
   }
 
-  /* custom error list on top of screen */
   errorListTemplate(props) {
     const { errors } = props;
     return (
@@ -614,27 +586,25 @@ class GenericForm extends React.Component {
 
   onFieldChange = (name, fieldData) => {
     if (this.props.bypassInputChange) {
-      // global variables
       fieldName = name
       fieldValue = fieldData
     }
   }
 
-  /* Makes form inputs persistent after saving data */
-  /* include bypass onChange func to fetch formData, targeted fieldName and fieldValue into local comp. */
   onInputChange(event) {
+    // Wrappers call this with the form data itself as well as with rjsf's change event. A copy, so
+    // the published formTableData never shares an array or object with rjsf's own state.
+    const formData = cloneDeep(event && Object.prototype.hasOwnProperty.call(event, 'formData') ? event.formData : event)
     if (this.props.bypassInputChange) {
-      this.state.bypassInputChange(event.formData, fieldName, fieldValue)
+      this.state.bypassInputChange(formData, fieldName, fieldValue)
     } else {
-      const merged = Array.isArray(event.formData)
-        ? event.formData
-        : { ...this.state.formTableData, ...event.formData }
+      const merged = Array.isArray(formData)
+        ? formData
+        : { ...this.state.formTableData, ...formData }
       this.setState({ formTableData: merged })
     }
   }
 
-  /* check for existing className for buttons and form
-  and add function on submit */
   render() {
     const {
       id, formWithExcluded, enableExcludedFields, saveExecuted, deleteExecuted,
@@ -679,7 +649,9 @@ class GenericForm extends React.Component {
         : uischema}
       widgets={{ ...this.Widgets, ...(this.props.additionalWidgets || {}) }}
       templates={this.props.templates || ((this.props.helpSectionId || this.props.helpContextSectionId || hasHelpCode(uischema)) ? { FieldTemplate: HelpFieldTemplate } : undefined)}
-      formData={formTableData}
+      // A fresh copy: rjsf only redraws on a deep difference from its last props, which a wrapper
+      // editing formTableData in place would otherwise have edited too
+      formData={cloneDeep(formTableData)}
       onSubmit={this.saveObject}
       showErrorList={false}
       ErrorList={this.errorListTemplate}
@@ -692,7 +664,6 @@ class GenericForm extends React.Component {
           {this.props.FormExtension}
         </div>
       }
-      {/* <DependencyDropdown /> */}
       {hideBtns !== true &&
         <div id='buttonHolder'>
           <div id='btnSeparator' style={{ width: 'auto', float: 'right' }}>

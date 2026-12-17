@@ -15,7 +15,7 @@ const HomeMenu = (props) => {
   const [menuItems, setMenuItems] = useState([]);
   const [activeLanguage, setActiveLanguage] = useState('');
 
-  // if (!props.svSession) is the new flag used to determine if the component should behave like <Internal,<External. This was the old way of rendering changed after 01.09.2024
+  // Without a session it is the signed-out menu.
   useEffect(() => {
     if (!props.svSession) {
       fetchHeaderJson();
@@ -96,14 +96,18 @@ const HomeMenu = (props) => {
           </li>
         );
       } else if (element.language) {
+        const isActive = activeLanguage === element.language
         return (
           <li key={element.id} className='nav-item'>
-            <p
+            <button
+              type='button'
+              id={element.id}
+              aria-pressed={isActive}
               onClick={() => handleLanguageChange(element.locale, element.language)}
-              className={`${element.className || 'header-item'} ${activeLanguage === element.language ? 'active-language' : ''}`}
+              className={`${element.className || 'header-item'} ${isActive ? 'active-language' : ''}`}
             >
               {element.label}
-            </p>
+            </button>
           </li>
         );
       } else {

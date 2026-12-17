@@ -36,7 +36,6 @@ describe('persistStore', () => {
 
   afterEach(() => {
     vi.useRealTimers()
-    vi.unstubAllGlobals()
   })
 
   it('restores the whitelisted slices on a later task, keeping keys added since they were saved', () => {
@@ -78,7 +77,6 @@ describe('persistStore', () => {
     expect(store.getState().security).toEqual(initial.security)
     expect(store.getState().intl).toEqual({ locale: 'mk_MK' })
     expect(warn).toHaveBeenCalledOnce()
-    warn.mockRestore()
   })
 
   it('writes a changed slice back once per task, and only the whitelisted ones', () => {
@@ -108,6 +106,23 @@ describe('persistStore', () => {
 
     expect(store.getState().intl).toEqual({ locale: 'mk_MK' })
     expect(JSON.parse(storage.getItem('reduxPersist:intl'))).toEqual({ locale: 'mk_MK' })
+  })
+
+  it("restores only a later call's slices, leaving the ones already restored as the app has changed them", () => {
+    const store = makeStore()
+    persistStore(store, { whitelist: ['security'] })
+    vi.runAllTimers()
+
+    store.dispatch({ type: 'login', svSession: 'new' })
+    persistStore(store, { whitelist: ['menu'] })
+    vi.runAllTimers()
+
+    expect(store.getState().security.svSession).toBe('new')
+    expect(store.getState().menu).toEqual({ open: true })
+    store.dispatch({ type: 'toggle' })
+    vi.runAllTimers()
+    expect(JSON.parse(storage.getItem('reduxPersist:security'))).toEqual({ svSession: 'new', user: null })
+    expect(JSON.parse(storage.getItem('reduxPersist:menu'))).toEqual({ open: false })
   })
 
   it('puts back a slice the login page cleared, changed or not', () => {

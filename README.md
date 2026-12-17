@@ -21,6 +21,7 @@ pnpm install
 |---------|-------------|
 | `pnpm build` | Production build under `/www` (minified, no source maps, no debug) |
 | `pnpm build-dev` | The same production build with source maps and debug enabled; CI builds the `dev` branch this way |
+| `pnpm analyze` | The production build again, with a map, into a temp folder (`www/` is left alone), then what `perun-core.js` is made of: KB and KB gzip per package, per folder of `frontend/`, and for each module loaded on demand |
 | `pnpm dev` | Serves `www/index.html` on port 8080 (or the next free one) with the bundle rebuilt on every save (unminified, source maps, debug) and the page reloaded after each rebuild. The bundle is served under `/perun/`, as a deployment serves it, so its sources show under `/perun/frontend/` in DevTools. Everything else is proxied to the backend that `PERUN_BACKEND` names (see [Running Perun Core Locally](#running-perun-core-locally)) |
 | `pnpm lint` | Lints `frontend/` and `test/` with oxlint; fails on an error |
 | `pnpm lint:fix` | The same, fixing what oxlint can |
@@ -42,13 +43,26 @@ export reports it at runtime. Each is tagged with its number, as a lightweight t
 `package.json` says it, and that commit's `www/perun-core.js` is a `pnpm build` of it.
 
 - A candidate is cut on `dev`. It sets `package.json` to the pom's number with `-rc.N` (`4.5.8-rc.1`),
-  rebuilds the bundle, and is tagged. The pom keeps its `-SNAPSHOT`, so nothing is released to Maven.
+  rebuilds the bundle, and is tagged. The pom keeps its `-SNAPSHOT`, so nothing is released to Maven,
+  and candidates are not published to npm.
 - A release starts on `dev` too: the commit that adds its section to `CHANGELOG.md` sets `package.json`
   to the release's number and rebuilds the bundle. `dev` is then merged into `main` with `--no-ff`, the
   merge setting the pom to the same number, and the merge is tagged (`4.5.8`). Pushing `main` deploys it
-  to GitLab's Maven repository, and pushing the tag publishes it to Maven Central, from the GitHub
-  mirror's release workflow. Back on `dev`, the next commit moves the pom to the next snapshot, and
-  `package.json` stays until the next candidate.
+  to GitLab's Maven repository, and pushing the tag publishes it to Maven Central and stages it on npm,
+  from the GitHub mirror's release workflow. Back on `dev`, the next commit moves the pom to the next
+  snapshot, and `package.json` stays until the next candidate.
+
+npm takes the release by trusted publishing: the package's settings on npmjs.com name the GitHub
+repository and `release.yml`, so no token is stored anywhere. The trusted publisher allows only
+`npm stage publish`, so the job stages the version instead of publishing it: Maven Central has the
+release at once, but nobody can install it from npm until a maintainer approves it with 2FA, under
+Staged Packages in the npmjs.com account settings or with `npm stage approve <stage-id>` (the id is
+in the job's log). A version can be published only once, and never again under the same number even
+after an unpublish, so the job stops when the tag and `package.json` disagree, and it skips a version
+that is already on npm. `npm view` cannot see a staged version, so rerunning the job before it is
+approved fails instead of skipping: approve or reject the staged one first. The package holds only
+the bundle and the modules it loads on demand (`files` in `package.json`), and since everything is
+bundled, it has no dependencies of its own: the packages it is built from are `devDependencies`.
 
 Push each tag by name (`git push origin 4.5.8`); `--follow-tags` skips lightweight tags. A consumer
 depends on perun-core by tag:
@@ -62,6 +76,8 @@ candidates of 4.5.8 and then 4.5.8 itself, once a `pnpm update perun-core` asks 
 candidates, and `#4.5.8` pins one release. A consumer whose other git dependencies declare a
 perun-core of their own names the same specifier in its overrides as well (`overrides` in
 `pnpm-workspace.yaml`), which is what makes them one copy.
+
+A release can also be taken from npm (`"perun-core": "^4.5.9"`). Candidates are only on git.
 
 A range takes every later version under the same major, on the next `pnpm update`. A change that a
 module has to be adapted to therefore moves the major, not the patch.
@@ -84,9 +100,10 @@ The following workflow applies both when developing `perun-core` itself and when
    Or use `pnpm build-dev` if you need source maps for debugging.
 2. Copy `perun-core/www/perun-core.js` into your project at `your-project/node_modules/perun-core/www/`,
    along with the modules beside it (`tabler-icons-react.perun-core.js`, `pdfmake.perun-core.js`,
-   `xlsx.perun-core.js`, `csv.perun-core.js`, `markdown.perun-core.js`). Those are loaded on demand
-   from the same directory as the bundle, so a copy without them leaves the icon set, the user guides,
-   the guide PDF export and the grids' Excel and CSV exports unable to load.
+   `xlsx.perun-core.js`, `csv.perun-core.js`, `markdown.perun-core.js`, `rich-text.perun-core.js`).
+   Those are loaded on demand from the same directory as the bundle, so a copy without them leaves the
+   icon set, the user guides, the guide PDF export, the grids' Excel and CSV exports and the rich text
+   editor unable to load.
 
 Since the built script is periodically committed to the repository, your project may already have a recent version of `perun-core.js` in `node_modules/perun-core/www/` after running `pnpm install`. This step is only necessary when you need changes that haven't been published yet.
 

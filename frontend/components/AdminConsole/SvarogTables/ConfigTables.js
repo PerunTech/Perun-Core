@@ -6,7 +6,8 @@ import { alertUserResponse, alertUserV2, Icon, ReactBootstrap } from '../../../e
 import AdminConsoleHelpButton from '../Help/AdminConsoleHelpButton'
 
 import SvarogTableFormWrapper from './SvarogTableFormWrapper'
-import { TABLE_UISCHEMA_OVERRIDE, downloadJson, fetchInBatches } from './svarogTableUtils'
+import { TABLE_UISCHEMA_OVERRIDE, buildTableExport, downloadJson, fetchInBatches } from './svarogTableUtils'
+import { getParentTableName } from './svarogTablesApi'
 import CustomCheckboxWidget from './CustomCheckboxWidget'
 import PerunMenuWrapper from '../PerunMenu/PerunMenuWrapper'
 import SvarogMenuWrapper from '../SvarogMenuWrapper'
@@ -154,25 +155,18 @@ const ConfigTables = (props) => {
     }
     setState({ loading: true })
     const { svSession } = props
-    const fetches = rows.map(row => {
+    const fetches = rows.map(async row => {
       const objId = row[`${TABLE_NAME}.OBJECT_ID`]
-      return Promise.all([
+      const [fieldsRes, tableRes] = await Promise.all([
         axios.get(`${window.server}/WsCore/children/${svSession}/${objId}/SVAROG_FIELDS`),
         axios.get(`${window.server}/WsCore/object/${svSession}/${objId}/SVAROG_TABLES`),
       ])
+      const parentId = tableRes?.data?.['com.prtech.svarog_common.DbDataObject']?.parent_id
+      const parentName = await getParentTableName(svSession, parentId)
+      return buildTableExport({ tableData: tableRes?.data, fieldsData: fieldsRes?.data, parentName }).exportData
     })
-    Promise.all(fetches).then(results => {
-      results.forEach(([fieldsRes, tableRes], i) => {
-        const items = []
-        if (tableRes?.data) {
-          const tableItems = Array.isArray(tableRes.data) ? tableRes.data : [tableRes.data]
-          items.push(...tableItems)
-        }
-        const dbDataArray = fieldsRes?.data?.['com.prtech.svarog_common.DbDataArray']
-        if (dbDataArray?.items) items.push(...dbDataArray.items)
-        const exportData = {
-          'com.prtech.svarog_common.DbDataArray': { indexField: null, filter: null, items, idxItems: [] }
-        }
+    Promise.all(fetches).then(exports => {
+      exports.forEach((exportData, i) => {
         downloadJson(exportData, rows[i][`${TABLE_NAME}.TABLE_NAME`] || 'CONFIG_TABLES_EXPORT')
       })
       setState({ loading: false })
