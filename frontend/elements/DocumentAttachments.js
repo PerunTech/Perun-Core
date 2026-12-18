@@ -50,7 +50,7 @@ export const documentAttachments = {
 }
 
 function templateUrl(path, session, objectId) {
-  if (typeof path !== 'string' || !/^\/[a-z]/i.test(path) || /[\\\x00-\x1f]/.test(path)) return undefined
+  if (typeof path !== 'string' || !/^\/[a-z]/i.test(path) || /[\\\p{Cc}]/u.test(path)) return undefined
 
   // Configuration stores a path relative to the Perun services root.
   const base = new URL(window.server.replace(/\/+$/, '') + '/', window.location.href)
