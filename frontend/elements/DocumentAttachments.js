@@ -1,0 +1,227 @@
+import React, { useContext, useEffect, useRef, useState } from 'react'
+import { IntlContext } from 'react-intl'
+import axios from 'axios'
+import './DocumentAttachments.css'
+
+const labels = {
+  documents: 'Documents',
+  documents_loading: 'Loading documents…',
+  documents_failed: 'Could not load documents.',
+  file_save_failed: 'Could not save the attachment.',
+  missing_required: 'Required · Missing',
+  no_document: 'No file attached',
+  attach_scan: 'Attach file',
+  replace_scan: 'Replace file',
+  preview_document: 'Preview',
+  close_preview: 'Close preview',
+  preview_loading: 'Loading preview…',
+  preview_failed: 'Could not load the preview.',
+}
+
+const previewMimeTypes = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' }
+
+const responseData = ({ data }) => {
+  if (['ERROR', 'FAIL', 'FAILURE', 'EXCEPTION'].includes(data?.type?.toUpperCase())) {
+    throw new Error([...new Set([data.title, data.message].filter(Boolean))].join(' '))
+  }
+  return data
+}
+
+export const documentAttachments = {
+  endpoint({ session, context, table, objectId }) {
+    const path = [session, context, table, objectId].map(encodeURIComponent).join('/')
+    return window.server + '/WsDocumentAttachments/' + path
+  },
+  fileUrl(endpoint, code, id) {
+    return endpoint + '/' + encodeURIComponent(code) + '/' + encodeURIComponent(id)
+  },
+  async list(endpoint, signal) {
+    const documents = await axios.get(endpoint, { signal }).then(responseData)
+    if (!Array.isArray(documents)) throw new Error(labels.documents_failed)
+    return documents
+  },
+  upload(endpoint, code, file, replaceId, signal) {
+    const form = new FormData()
+    form.append('file', file)
+    if (replaceId != null) form.append('replaceId', replaceId)
+    return axios.post(endpoint + '/' + encodeURIComponent(code), form, { signal }).then(responseData)
+  },
+}
+
+function AttachmentPreview({ item, mime, url, label }) {
+  const [preview, setPreview] = useState(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let objectUrl
+    axios.get(url, { signal: controller.signal, responseType: 'blob' }).then(async ({ data }) => {
+      if (!(data instanceof Blob) || !data.size) throw new Error('Empty attachment')
+      if (mime === previewMimeTypes.pdf && !(await data.slice(0, 1024).text()).includes('%PDF-')) {
+        throw new Error('Invalid PDF')
+      }
+      if (controller.signal.aborted) return
+      objectUrl = URL.createObjectURL(data.slice(0, data.size, mime))
+      setPreview(objectUrl)
+    }).catch(() => {
+      if (!controller.signal.aborted) setFailed(true)
+    })
+    return () => {
+      controller.abort()
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [url, mime])
+
+  if (failed) return <p role='alert'>{label('preview_failed')}</p>
+  if (!preview) return <p role='status'>{label('preview_loading')}</p>
+  return mime === previewMimeTypes.pdf
+    ? <iframe className='document-attachments-pdf' src={preview} title={item.name} />
+    : <img className='document-attachments-image' src={preview} alt={item.name} onError={() => setFailed(true)} />
+}
+
+function AttachmentPicker({ accept, text, subject, disabled, onSelect }) {
+  const input = useRef(null)
+  return <>
+    <button type='button' className='btn btn-sm btn-outline-primary' disabled={disabled}
+      aria-label={text + ' · ' + subject} onClick={() => input.current?.click()}>{text}</button>
+    <input ref={input} type='file' hidden accept={accept} disabled={disabled} onChange={({ target }) => {
+      const file = target.files[0]
+      target.value = ''
+      if (file) onSelect(file)
+    }} />
+  </>
+}
+
+function Attachment({ doc, endpoint, onUpload, options, busy, label, readOnly }) {
+  const [previewUrl, setPreviewUrl] = useState(null)
+  const {
+    required = doc.required, accept, previewImages = true, emptyText, title = doc.label,
+    highlightEmpty = false, details, actions, uploadDisabled = false, hideUpload = false,
+    relatedFiles = [], maxFiles = doc.maxFiles ?? 1,
+    attachText = label('attach_scan'), replaceText = label('replace_scan'),
+    upload = (file, replaceId) => onUpload(doc.code, file, replaceId),
+  } = options || {}
+  const mime = (name) => {
+    const suffix = name.split('.').pop().toLowerCase()
+    const type = Object.prototype.hasOwnProperty.call(previewMimeTypes, suffix) ? previewMimeTypes[suffix] : undefined
+    return type === previewMimeTypes.pdf || previewImages ? type : undefined
+  }
+  const href = (file) => file.href ?? documentAttachments.fileUrl(endpoint, doc.code, file.id)
+  const files = [...doc.files, ...relatedFiles]
+  const preview = files.find((file) => href(file) === previewUrl && mime(file.name))
+  const firstFile = doc.files[0]
+  const canWrite = !readOnly && !hideUpload
+  const picker = (file) => <AttachmentPicker accept={accept} disabled={busy || uploadDisabled}
+    text={file ? replaceText : attachText} subject={doc.files.length > 1 && file ? file.name : doc.label}
+    onSelect={(selection) => {
+      if (file && href(file) === previewUrl) setPreviewUrl(null)
+      upload(selection, file?.id)
+    }} />
+  return <li className='document-attachments-row'>
+    <div>
+      <strong>{title}</strong>
+      {files.length > 0 ? files.map((file) => {
+        const url = href(file)
+        const open = previewUrl === url
+        const previewLabel = label(open ? 'close_preview' : 'preview_document')
+        return <div className='document-attachments-file' key={url}>
+          <a href={url} download={file.name}>{file.name}</a>
+          {file.source && <small>{file.source}</small>}
+          {mime(file.name) && <button type='button' className='btn btn-sm btn-outline-primary'
+            aria-label={previewLabel + ' · ' + file.name} aria-expanded={open}
+            onClick={() => setPreviewUrl(open ? null : url)}>{previewLabel}</button>}
+          {canWrite && doc.replace && doc.files.length > 1 && !file.href && picker(file)}
+        </div>
+      }) : <p className={highlightEmpty ? 'document-attachments-placeholder' : undefined}>
+        {emptyText ?? label(required ? 'missing_required' : 'no_document')}
+      </p>}
+      {details}
+    </div>
+    <div className='document-attachments-actions'>
+      {actions}
+      {canWrite && doc.upload && doc.files.length < maxFiles && picker()}
+      {canWrite && doc.replace && doc.files.length === 1 && picker(firstFile)}
+    </div>
+    {preview && <div className='document-attachments-preview'>
+      <AttachmentPreview key={previewUrl} item={preview} mime={mime(preview.name)} url={previewUrl} label={label} />
+    </div>}
+  </li>
+}
+
+function AttachmentList({ documents, endpoint, documentOptions, onUpload, busy, label, readOnly }) {
+  return <ul className='document-attachments'>
+    {documents.map((doc) => <Attachment key={doc.code} doc={doc} endpoint={endpoint}
+      options={documentOptions?.(doc)} onUpload={onUpload} busy={busy} label={label} readOnly={readOnly} />)}
+  </ul>
+}
+
+function ConfiguredAttachments({ endpoint, heading, label, ...options }) {
+  const [documents, setDocuments] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const request = useRef(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    request.current = signal
+    documentAttachments.list(endpoint, signal).then((data) => {
+      if (!signal.aborted) setDocuments(data)
+    }).catch(() => {
+      if (!signal.aborted) setError('documents_failed')
+    })
+    return () => controller.abort()
+  }, [endpoint])
+
+  const upload = async (code, file, replaceId) => {
+    const signal = request.current
+    setBusy(true)
+    setError('')
+    try {
+      await documentAttachments.upload(endpoint, code, file, replaceId, signal)
+    } catch {
+      if (!signal.aborted) {
+        setError('file_save_failed')
+        setBusy(false)
+      }
+      return
+    }
+    try {
+      const data = await documentAttachments.list(endpoint, signal)
+      if (!signal.aborted) setDocuments(data)
+    } catch {
+      if (!signal.aborted) {
+        setDocuments(null)
+        setError('documents_failed')
+      }
+    } finally {
+      if (!signal.aborted) setBusy(false)
+    }
+  }
+
+  if (documents?.length === 0) return null
+  return <section className='document-attachments-section'>
+    <h2>{heading ?? label('documents')}</h2>
+    {error && <p role='alert'>{label(error)}</p>}
+    {!documents && !error && <p role='status'>{label('documents_loading')}</p>}
+    {documents && <AttachmentList {...options} documents={documents} endpoint={endpoint}
+      label={label} onUpload={upload} busy={busy} />}
+  </section>
+}
+
+// With just the owning record, the panel loads its configured document types and manages uploads.
+// Pass documents and onUpload to embed the list in a form that coordinates its own saves.
+export default function DocumentAttachments({ session, context, table, objectId,
+  documents, label, ...options
+}) {
+  const intl = useContext(IntlContext)
+  const translate = label ?? ((key) => {
+    const id = 'perun.document_attachments.' + key
+    return intl?.messages?.[id] ? intl.formatMessage({ id, defaultMessage: labels[key] }) : labels[key]
+  })
+  if (!session || !context || !table || !objectId || String(objectId) === '0') return null
+  const endpoint = documentAttachments.endpoint({ session, context, table, objectId })
+  return documents === undefined
+    ? <ConfiguredAttachments key={endpoint} endpoint={endpoint} label={translate} {...options} />
+    : <AttachmentList key={endpoint} documents={documents} endpoint={endpoint} label={translate} {...options} />
+}

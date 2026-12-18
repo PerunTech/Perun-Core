@@ -21,6 +21,7 @@ export { default as FormManager } from './form/FormManager';
 
 export { default as GridManager } from './grid/GridManager';
 export { default as ExportableGrid } from './grid/ExportableGrid';
+export { default as DocumentAttachments, documentAttachments } from './DocumentAttachments';
 
 export { default as SchemaField } from '@rjsf/core/lib/components/fields/SchemaField'
 export { ReactBootstrap, Form }
