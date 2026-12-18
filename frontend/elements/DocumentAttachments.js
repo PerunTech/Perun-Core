@@ -12,6 +12,7 @@ const labels = {
   no_document: 'No file attached',
   attach_scan: 'Attach file',
   replace_scan: 'Replace file',
+  print_template: 'Print template',
   preview_document: 'Preview',
   close_preview: 'Close preview',
   preview_loading: 'Loading preview…',
@@ -46,6 +47,18 @@ export const documentAttachments = {
     if (replaceId != null) form.append('replaceId', replaceId)
     return axios.post(endpoint + '/' + encodeURIComponent(code), form, { signal }).then(responseData)
   },
+}
+
+function templateUrl(path, session, objectId) {
+  if (typeof path !== 'string' || !/^\/[a-z]/i.test(path) || /[\\\x00-\x1f]/.test(path)) return undefined
+
+  // Configuration stores a path relative to the Perun services root.
+  const base = new URL(window.server.replace(/\/+$/, '') + '/', window.location.href)
+  const resolved = new URL(path.slice(1)
+    .replace(/%TOKEN%/g, encodeURIComponent(session))
+    .replace(/%OBJECT_ID%/g, encodeURIComponent(objectId)), base)
+  if (resolved.origin === base.origin && resolved.pathname.startsWith(base.pathname)) return resolved.href
+  return undefined
 }
 
 function AttachmentPreview({ item, mime, url, label }) {
@@ -92,12 +105,12 @@ function AttachmentPicker({ accept, text, subject, disabled, onSelect }) {
   </>
 }
 
-function Attachment({ doc, endpoint, onUpload, options, busy, label, readOnly }) {
+function Attachment({ doc, endpoint, onUpload, options, busy, label, readOnly, printUrl }) {
   const [previewUrl, setPreviewUrl] = useState(null)
   const {
     required = doc.required, accept, previewImages = true, emptyText, title = doc.label,
     highlightEmpty = false, details, actions, uploadDisabled = false, hideUpload = false,
-    relatedFiles = [], maxFiles = doc.maxFiles ?? 1,
+    relatedFiles = [], maxFiles = doc.maxFiles ?? 1, showPrintTemplate = true,
     attachText = label('attach_scan'), replaceText = label('replace_scan'),
     upload = (file, replaceId) => onUpload(doc.code, file, replaceId),
   } = options || {}
@@ -138,6 +151,10 @@ function Attachment({ doc, endpoint, onUpload, options, busy, label, readOnly })
       {details}
     </div>
     <div className='document-attachments-actions'>
+      {showPrintTemplate && printUrl && <a className='btn btn-sm btn-outline-secondary' href={printUrl}
+        target='_blank' rel='noopener noreferrer' aria-label={label('print_template') + ' · ' + doc.label}>
+        {label('print_template')}
+      </a>}
       {actions}
       {canWrite && doc.upload && doc.files.length < maxFiles && picker()}
       {canWrite && doc.replace && doc.files.length === 1 && picker(firstFile)}
@@ -148,10 +165,11 @@ function Attachment({ doc, endpoint, onUpload, options, busy, label, readOnly })
   </li>
 }
 
-function AttachmentList({ documents, endpoint, documentOptions, onUpload, busy, label, readOnly }) {
+function AttachmentList({ documents, endpoint, documentOptions, onUpload, busy, label, readOnly, printUrl }) {
   return <ul className='document-attachments'>
     {documents.map((doc) => <Attachment key={doc.code} doc={doc} endpoint={endpoint}
-      options={documentOptions?.(doc)} onUpload={onUpload} busy={busy} label={label} readOnly={readOnly} />)}
+      options={documentOptions?.(doc)} onUpload={onUpload} busy={busy} label={label} readOnly={readOnly}
+      printUrl={printUrl(doc.printTemplatePath)} />)}
   </ul>
 }
 
@@ -221,7 +239,8 @@ export default function DocumentAttachments({ session, context, table, objectId,
   })
   if (!session || !context || !table || !objectId || String(objectId) === '0') return null
   const endpoint = documentAttachments.endpoint({ session, context, table, objectId })
+  const printUrl = (path) => templateUrl(path, session, objectId)
   return documents === undefined
-    ? <ConfiguredAttachments key={endpoint} endpoint={endpoint} label={translate} {...options} />
-    : <AttachmentList key={endpoint} documents={documents} endpoint={endpoint} label={translate} {...options} />
+    ? <ConfiguredAttachments key={endpoint} endpoint={endpoint} label={translate} printUrl={printUrl} {...options} />
+    : <AttachmentList key={endpoint} documents={documents} endpoint={endpoint} label={translate} printUrl={printUrl} {...options} />
 }
