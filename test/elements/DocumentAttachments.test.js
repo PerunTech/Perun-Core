@@ -76,3 +76,19 @@ it('keeps download and preview available in read-only mode', async () => {
   expect(container.querySelector('button').textContent).toBe('Preview')
   expect(container.querySelector('input[type=file]')).toBeNull()
 })
+
+it('shows print only where a configured path resolves inside the services root', async () => {
+  await act(async () => root.render(createElement(DocumentAttachments, {
+    ...owner,
+    documents: [
+      { ...doc, printTemplatePath: '/WsReport/template/%TOKEN%/%OBJECT_ID%' },
+      { ...doc, code: 'NO_TEMPLATE' },
+      { ...doc, code: 'OUTSIDE_SERVICES', printTemplatePath: '/Reports/../../outside' },
+    ],
+  })))
+
+  const links = container.querySelectorAll('a')
+  expect(links).toHaveLength(1)
+  expect(links[0].textContent).toBe('Print template')
+  expect(new URL(links[0].href).pathname).toBe('/services/WsReport/template/session/42')
+})
