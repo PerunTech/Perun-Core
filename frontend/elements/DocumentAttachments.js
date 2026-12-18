@@ -1,7 +1,6 @@
 import React, { useContext, useEffect, useRef, useState } from 'react'
 import { IntlContext } from 'react-intl'
 import axios from 'axios'
-import './DocumentAttachments.css'
 
 const labels = {
   documents: 'Documents',
@@ -20,6 +19,18 @@ const labels = {
 }
 
 const previewMimeTypes = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' }
+
+const flexRow = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '.25rem .55rem' }
+const layout = {
+  list: { listStyle: 'none', padding: 0, margin: 0 },
+  row: { ...flexRow, justifyContent: 'space-between' },
+  text: { minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere' },
+  file: flexRow,
+  actions: flexRow,
+  preview: { flexBasis: '100%' },
+  pdf: { display: 'block', width: '100%', height: 'min(65vh, 740px)' },
+  image: { display: 'block', maxWidth: '100%', maxHeight: '65vh', objectFit: 'contain', margin: 'auto' },
+}
 
 const responseData = ({ data }) => {
   if (['ERROR', 'FAIL', 'FAILURE', 'EXCEPTION'].includes(data?.type?.toUpperCase())) {
@@ -88,8 +99,9 @@ function AttachmentPreview({ item, mime, url, label }) {
   if (failed) return <p role='alert'>{label('preview_failed')}</p>
   if (!preview) return <p role='status'>{label('preview_loading')}</p>
   return mime === previewMimeTypes.pdf
-    ? <iframe className='document-attachments-pdf' src={preview} title={item.name} />
-    : <img className='document-attachments-image' src={preview} alt={item.name} onError={() => setFailed(true)} />
+    ? <iframe className='document-attachments-pdf' style={layout.pdf} src={preview} title={item.name} />
+    : <img className='document-attachments-image' style={layout.image} src={preview} alt={item.name}
+      onError={() => setFailed(true)} />
 }
 
 function AttachmentPicker({ accept, text, subject, disabled, onSelect }) {
@@ -130,14 +142,14 @@ function Attachment({ doc, endpoint, onUpload, options, busy, label, readOnly, p
       if (file && href(file) === previewUrl) setPreviewUrl(null)
       upload(selection, file?.id)
     }} />
-  return <li className='document-attachments-row'>
-    <div>
+  return <li className='document-attachments-row' style={layout.row}>
+    <div style={layout.text}>
       <strong>{title}</strong>
       {files.length > 0 ? files.map((file) => {
         const url = href(file)
         const open = previewUrl === url
         const previewLabel = label(open ? 'close_preview' : 'preview_document')
-        return <div className='document-attachments-file' key={url}>
+        return <div className='document-attachments-file' style={layout.file} key={url}>
           <a href={url} download={file.name}>{file.name}</a>
           {file.source && <small>{file.source}</small>}
           {mime(file.name) && <button type='button' className='btn btn-sm btn-outline-primary'
@@ -150,7 +162,7 @@ function Attachment({ doc, endpoint, onUpload, options, busy, label, readOnly, p
       </p>}
       {details}
     </div>
-    <div className='document-attachments-actions'>
+    <div className='document-attachments-actions' style={layout.actions}>
       {showPrintTemplate && printUrl && <a className='btn btn-sm btn-outline-secondary' href={printUrl}
         target='_blank' rel='noopener noreferrer' aria-label={label('print_template') + ' · ' + doc.label}>
         {label('print_template')}
@@ -159,14 +171,14 @@ function Attachment({ doc, endpoint, onUpload, options, busy, label, readOnly, p
       {canWrite && doc.upload && doc.files.length < maxFiles && picker()}
       {canWrite && doc.replace && doc.files.length === 1 && picker(firstFile)}
     </div>
-    {preview && <div className='document-attachments-preview'>
+    {preview && <div className='document-attachments-preview' style={layout.preview}>
       <AttachmentPreview key={previewUrl} item={preview} mime={mime(preview.name)} url={previewUrl} label={label} />
     </div>}
   </li>
 }
 
 function AttachmentList({ documents, endpoint, documentOptions, onUpload, busy, label, readOnly, printUrl }) {
-  return <ul className='document-attachments'>
+  return <ul className='document-attachments' style={layout.list}>
     {documents.map((doc) => <Attachment key={doc.code} doc={doc} endpoint={endpoint}
       options={documentOptions?.(doc)} onUpload={onUpload} busy={busy} label={label} readOnly={readOnly}
       printUrl={printUrl(doc.printTemplatePath)} />)}
