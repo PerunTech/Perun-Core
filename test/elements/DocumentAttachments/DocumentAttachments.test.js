@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { IntlProvider } from 'react-intl'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import axios from 'axios'
-import DocumentAttachments from '../../frontend/elements/DocumentAttachments'
+import DocumentAttachments from '../../../frontend/elements/DocumentAttachments'
 
 vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
 
