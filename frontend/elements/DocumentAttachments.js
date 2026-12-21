@@ -2,23 +2,11 @@ import React, { useContext, useEffect, useRef, useState } from 'react'
 import { IntlContext } from 'react-intl'
 import axios from 'axios'
 
-const labels = {
-  documents: 'Documents',
-  documents_loading: 'Loading documents…',
-  documents_failed: 'Could not load documents.',
-  file_save_failed: 'Could not save the attachment.',
-  missing_required: 'Required · Missing',
-  no_document: 'No file attached',
-  attach_scan: 'Attach file',
-  replace_scan: 'Replace file',
-  print_template: 'Print template',
-  preview_document: 'Preview',
-  close_preview: 'Close preview',
-  preview_loading: 'Loading preview…',
-  preview_failed: 'Could not load the preview.',
-}
-
 const previewMimeTypes = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' }
+
+// WsDocumentAttachments' MAX_UPLOAD_BYTES
+const maxUploadBytes = 25 * 1024 * 1024
+const uploadErrors = { 403: 'upload_forbidden', 404: 'upload_missing', 409: 'upload_conflict', 413: 'file_too_large' }
 
 const flexRow = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '.25rem .55rem' }
 const layout = {
@@ -33,11 +21,11 @@ const layout = {
 }
 
 const responseData = ({ data }) => {
-  if (['ERROR', 'FAIL', 'FAILURE', 'EXCEPTION'].includes(data?.type?.toUpperCase())) {
-    throw new Error([...new Set([data.title, data.message].filter(Boolean))].join(' '))
-  }
+  if (['ERROR', 'FAIL', 'FAILURE', 'EXCEPTION'].includes(data?.type?.toUpperCase?.())) throw new Error(data.type)
   return data
 }
+
+const fileSuffix = (name) => /\.([^.]+)$/.exec(String(name ?? ''))?.[1].toLowerCase()
 
 export const documentAttachments = {
   endpoint({ session, context, table, objectId }) {
@@ -49,7 +37,7 @@ export const documentAttachments = {
   },
   async list(endpoint, signal) {
     const documents = await axios.get(endpoint, { signal }).then(responseData)
-    if (!Array.isArray(documents)) throw new Error(labels.documents_failed)
+    if (!Array.isArray(documents)) throw new Error('Not a document list')
     return documents
   },
   upload(endpoint, code, file, replaceId, signal) {
@@ -72,7 +60,7 @@ function templateUrl(path, session, objectId) {
   return undefined
 }
 
-function AttachmentPreview({ item, mime, url, label }) {
+function AttachmentPreview({ name, mime, url, label }) {
   const [preview, setPreview] = useState(null)
   const [failed, setFailed] = useState(false)
 
@@ -99,8 +87,8 @@ function AttachmentPreview({ item, mime, url, label }) {
   if (failed) return <p role='alert'>{label('preview_failed')}</p>
   if (!preview) return <p role='status'>{label('preview_loading')}</p>
   return mime === previewMimeTypes.pdf
-    ? <iframe className='document-attachments-pdf' style={layout.pdf} src={preview} title={item.name} />
-    : <img className='document-attachments-image' style={layout.image} src={preview} alt={item.name}
+    ? <iframe className='document-attachments-pdf' style={layout.pdf} src={preview} title={name} />
+    : <img className='document-attachments-image' style={layout.image} src={preview} alt={name}
       onError={() => setFailed(true)} />
 }
 
@@ -124,20 +112,21 @@ function Attachment({ doc, endpoint, onUpload, options, busy, label, readOnly, p
     highlightEmpty = false, details, actions, uploadDisabled = false, hideUpload = false,
     relatedFiles = [], maxFiles = doc.maxFiles ?? 1, showPrintTemplate = true,
     attachText = label('attach_scan'), replaceText = label('replace_scan'),
-    upload = (file, replaceId) => onUpload(doc.code, file, replaceId),
+    upload = onUpload && ((file, replaceId) => onUpload(doc.code, file, replaceId)),
   } = options || {}
   const mime = (name) => {
-    const suffix = name.split('.').pop().toLowerCase()
+    const suffix = fileSuffix(name)
     const type = Object.prototype.hasOwnProperty.call(previewMimeTypes, suffix) ? previewMimeTypes[suffix] : undefined
     return type === previewMimeTypes.pdf || previewImages ? type : undefined
   }
+  const fileName = (file) => file.name || doc.label
   const href = (file) => file.href ?? documentAttachments.fileUrl(endpoint, doc.code, file.id)
   const files = [...doc.files, ...relatedFiles]
   const preview = files.find((file) => href(file) === previewUrl && mime(file.name))
   const firstFile = doc.files[0]
-  const canWrite = !readOnly && !hideUpload
+  const canWrite = !readOnly && !hideUpload && typeof upload === 'function'
   const picker = (file) => <AttachmentPicker accept={accept} disabled={busy || uploadDisabled}
-    text={file ? replaceText : attachText} subject={doc.files.length > 1 && file ? file.name : doc.label}
+    text={file ? replaceText : attachText} subject={doc.files.length > 1 && file ? fileName(file) : doc.label}
     onSelect={(selection) => {
       if (file && href(file) === previewUrl) setPreviewUrl(null)
       upload(selection, file?.id)
@@ -150,10 +139,10 @@ function Attachment({ doc, endpoint, onUpload, options, busy, label, readOnly, p
         const open = previewUrl === url
         const previewLabel = label(open ? 'close_preview' : 'preview_document')
         return <div className='document-attachments-file' style={layout.file} key={url}>
-          <a href={url} download={file.name}>{file.name}</a>
+          <a href={url} download={file.name || true}>{fileName(file)}</a>
           {file.source && <small>{file.source}</small>}
           {mime(file.name) && <button type='button' className='btn btn-sm btn-outline-primary'
-            aria-label={previewLabel + ' · ' + file.name} aria-expanded={open}
+            aria-label={previewLabel + ' · ' + fileName(file)} aria-expanded={open}
             onClick={() => setPreviewUrl(open ? null : url)}>{previewLabel}</button>}
           {canWrite && doc.replace && doc.files.length > 1 && !file.href && picker(file)}
         </div>
@@ -172,7 +161,8 @@ function Attachment({ doc, endpoint, onUpload, options, busy, label, readOnly, p
       {canWrite && doc.replace && doc.files.length === 1 && picker(firstFile)}
     </div>
     {preview && <div className='document-attachments-preview' style={layout.preview}>
-      <AttachmentPreview key={previewUrl} item={preview} mime={mime(preview.name)} url={previewUrl} label={label} />
+      <AttachmentPreview key={previewUrl} name={fileName(preview)} mime={mime(preview.name)} url={previewUrl}
+        label={label} />
     </div>}
   </li>
 }
@@ -185,10 +175,11 @@ function AttachmentList({ documents, endpoint, documentOptions, onUpload, busy, 
   </ul>
 }
 
-function ConfiguredAttachments({ endpoint, heading, label, ...options }) {
+function ConfiguredAttachments({ endpoint, heading, headingLevel = 2, label, ...options }) {
   const [documents, setDocuments] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const request = useRef(null)
 
   useEffect(() => {
@@ -201,17 +192,26 @@ function ConfiguredAttachments({ endpoint, heading, label, ...options }) {
       if (!signal.aborted) setError('documents_failed')
     })
     return () => controller.abort()
-  }, [endpoint])
+  }, [endpoint, attempt])
+
+  const retry = () => {
+    setError('')
+    setAttempt((count) => count + 1)
+  }
 
   const upload = async (code, file, replaceId) => {
+    if (!file.size || file.size > maxUploadBytes) {
+      setError(file.size ? 'file_too_large' : 'file_empty')
+      return
+    }
     const signal = request.current
     setBusy(true)
     setError('')
     try {
       await documentAttachments.upload(endpoint, code, file, replaceId, signal)
-    } catch {
+    } catch (err) {
       if (!signal.aborted) {
-        setError('file_save_failed')
+        setError(uploadErrors[err?.response?.status] ?? 'file_save_failed')
         setBusy(false)
       }
       return
@@ -230,9 +230,13 @@ function ConfiguredAttachments({ endpoint, heading, label, ...options }) {
   }
 
   if (documents?.length === 0) return null
+  const Heading = 'h' + headingLevel
   return <section className='document-attachments-section'>
-    <h2>{heading ?? label('documents')}</h2>
+    <Heading>{heading ?? label('documents')}</Heading>
     {error && <p role='alert'>{label(error)}</p>}
+    {!documents && error && <button type='button' className='btn btn-sm btn-outline-primary' onClick={retry}>
+      {label('retry')}
+    </button>}
     {!documents && !error && <p role='status'>{label('documents_loading')}</p>}
     {documents && <AttachmentList {...options} documents={documents} endpoint={endpoint}
       label={label} onUpload={upload} busy={busy} />}
@@ -247,7 +251,7 @@ export default function DocumentAttachments({ session, context, table, objectId,
   const intl = useContext(IntlContext)
   const translate = label ?? ((key) => {
     const id = 'perun.document_attachments.' + key
-    return intl?.messages?.[id] ? intl.formatMessage({ id, defaultMessage: labels[key] }) : labels[key]
+    return intl ? intl.formatMessage({ id, defaultMessage: id }) : id
   })
   if (!session || !context || !table || !objectId || String(objectId) === '0') return null
   const endpoint = documentAttachments.endpoint({ session, context, table, objectId })
