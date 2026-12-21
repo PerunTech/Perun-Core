@@ -1,1 +1,2 @@
-export { default, documentAttachments } from './DocumentAttachments';
+export { default } from './DocumentAttachments';
+export { documentAttachments } from './attachments';
