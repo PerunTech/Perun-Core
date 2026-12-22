@@ -8,7 +8,8 @@ import { alertUserResponse } from '../../elements'
 import axios from 'axios';
 import { createHashHistory } from 'history';
 import NavbarHelp from './NavbarHelp'
-import { buttonProps, useNavDropdown } from './useNavDropdown'
+import { buttonProps } from './buttonProps'
+import { useNavDropdown } from './useNavDropdown'
 import { LEGACY_NAITS, hasScreen } from '../Menus/moduleScreens'
 const PerunNavbar = (props) => {
     const intl = useIntl()
@@ -18,6 +19,7 @@ const PerunNavbar = (props) => {
     const [menuBurger, setMenuBurger] = useState([])
     const [img, setImg] = useState(undefined);
     const [tasksLength, setTasksLength] = useState(0)
+    const tasksLabel = intl.formatMessage({ id: 'perun.navbar.tasks', defaultMessage: 'perun.navbar.tasks' })
 
     useEffect(() => {
         if (props.userInfo.avatar) {
@@ -72,9 +74,9 @@ const PerunNavbar = (props) => {
                 <div className='nav-task-user'>
                     <NavbarHelp />
                     {props.renderTasks && (
-                        <div className='nav-title-tasks' onClick={() => {
+                        <div className='nav-title-tasks' aria-label={tasksLength > 0 ? `${tasksLabel}: ${tasksLength}` : tasksLabel} {...buttonProps(() => {
                             hashHistory.push('/main/control-programs/user-controls/')
-                        }}>
+                        })}>
                             {<Icon name="IconCards" />}
                             {tasksLength > 0 && <p className='nav-tasks-length'>{tasksLength}</p>}
                         </div>

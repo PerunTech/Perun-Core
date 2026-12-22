@@ -15,6 +15,7 @@ vi.mock('../../../frontend/functions/utils', () => ({ downloadFile: vi.fn(), get
 vi.mock('../../../frontend/components/Navbar/NavbarHelp', () => ({ default: () => null }))
 vi.mock('../../../frontend/routes/PluginManager', () => ({ pluginManager: { getRegistry: () => plugins.registry } }))
 
+import axios from 'axios'
 import PerunNavbar from '../../../frontend/components/Navbar/PerunNavbar'
 
 const card = (id, more) => ({ id, js: `${id}.js`, title: id, imgPath: `/${id}.png`, ...more })
@@ -44,9 +45,15 @@ describe('PerunNavbar', () => {
     document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }))
   })
   const focus = (el) => act(() => el.focus())
+  const mount = (props) => {
+    const state = createStore((s) => s, { security: { svSession: 'sid' }, userInfo: { username: 'someone' } })
+    return act(async () => root.render(h(Provider, { store: state },
+      h(IntlProvider, { locale: 'en', messages: {}, onError: () => {} },
+        h(MemoryRouter, null, h(PerunNavbar, { languageOptions: languages, activeLanguage: 'en_US', changeLang, logout, ...props }))))))
+  }
   const store = (cards) => localStorage.setItem('bundleStorage', JSON.stringify(cards))
 
-  beforeEach(() => {
+  beforeEach(async () => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true
     plugins.registry = {}
     localStorage.clear()
@@ -55,10 +62,7 @@ describe('PerunNavbar', () => {
     host = document.createElement('div')
     document.body.appendChild(host)
     root = createRoot(host)
-    const state = createStore((s) => s, { security: { svSession: 'sid' }, userInfo: { username: 'someone' } })
-    act(() => root.render(h(Provider, { store: state },
-      h(IntlProvider, { locale: 'en', messages: {}, onError: () => {} },
-        h(MemoryRouter, null, h(PerunNavbar, { languageOptions: languages, activeLanguage: 'en_US', changeLang, logout }))))))
+    await mount()
   })
 
   afterEach(() => {
@@ -202,5 +206,18 @@ describe('PerunNavbar', () => {
     focus(option('perun.navbar.logout'))
     press(key)
     expect(logout).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([['Enter', 'Enter'], ['Space', ' ']])('opens the tasks with %s, from a button named with their count', async (_key, key) => {
+    axios.get.mockResolvedValue({ data: { data: { count: 3 } } })
+    await mount({ renderTasks: true })
+    const tasks = find('.nav-title-tasks')
+    expect(tasks.getAttribute('role')).toBe('button')
+    expect(tasks.getAttribute('aria-label')).toBe('perun.navbar.tasks: 3')
+
+    window.location.hash = ''
+    focus(tasks)
+    press(key)
+    expect(window.location.hash).toBe('#/main/control-programs/user-controls/')
   })
 })
