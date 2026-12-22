@@ -1,0 +1,10 @@
+import { name as packageName } from '../../../package.json'
+import { pluginManager } from '../../routes/PluginManager'
+
+// A separate app on its own page, never loaded as a plugin.
+export const LEGACY_NAITS = 'naits'
+
+export const isRoutable = (id) => pluginManager.getRegistry()[id]?.routes?.length > 0
+
+// perun-core's routes are its own, so it is not in the registry.
+export const hasScreen = (id) => id === packageName || id === LEGACY_NAITS || isRoutable(id)

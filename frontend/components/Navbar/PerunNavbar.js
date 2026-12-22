@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useIntl } from 'react-intl';
 import { Link } from 'react-router-dom'
 import { connect } from 'react-redux'
@@ -8,33 +8,21 @@ import { alertUserResponse } from '../../elements'
 import axios from 'axios';
 import { createHashHistory } from 'history';
 import NavbarHelp from './NavbarHelp'
+import { buttonProps, useNavDropdown } from './useNavDropdown'
+import { LEGACY_NAITS, hasScreen } from '../Menus/moduleScreens'
 const PerunNavbar = (props) => {
     const intl = useIntl()
     let hashHistory = createHashHistory();
-    const [toggleNavOpt, setToggleNavOpt] = useState(false)
-    const [menuBurger, setMenuBurger] = useState(undefined)
-    const [toggleBurger, setToggleBurger] = useState(false)
+    const userMenu = useNavDropdown()
+    const burger = useNavDropdown()
+    const [menuBurger, setMenuBurger] = useState([])
     const [img, setImg] = useState(undefined);
     const [tasksLength, setTasksLength] = useState(0)
-    const navOptRef = useRef(null);
-    const burgerRef = useRef(null);
 
     useEffect(() => {
         if (props.userInfo.avatar) {
             downloadFile(props.userInfo.avatar, props.svSession, setImg)
         }
-        function handleClickOutside(event) {
-            if (navOptRef.current && !navOptRef.current.contains(event.target)) {
-                setToggleNavOpt(false)
-            }
-            if (burgerRef.current && !burgerRef.current.contains(event.target)) {
-                setToggleBurger(false)
-            }
-        }
-        document.addEventListener("mousedown", handleClickOutside);
-        return () => {
-            document.removeEventListener("mousedown", handleClickOutside);
-        };
     }, []);
 
     useEffect(() => {
@@ -45,9 +33,12 @@ const PerunNavbar = (props) => {
         }
     }, [props.userInfo])
 
-    const showBurgerMenu = () => {
-        setMenuBurger(JSON.parse(localStorage.getItem('bundleStorage')))
-        setToggleBurger(true)
+    const toggleBurgerMenu = (event) => {
+        if (!burger.open) {
+            const bundles = JSON.parse(localStorage.getItem('bundleStorage')) || []
+            setMenuBurger(bundles.filter(el => !el['cardHidden'] && hasScreen(el.id)))
+        }
+        burger.toggle(event)
     }
 
     useEffect(() => {
@@ -70,7 +61,7 @@ const PerunNavbar = (props) => {
                     <Link to='/main' className='nav-icon' title='Home'>
                         {<Icon name="IconHome" />}
                     </Link>
-                    <div className={`nav-icon-with-title ${toggleBurger && 'active'}`} title={intl.formatMessage({ id: 'perun.navbar.menu', defaultMessage: 'perun.navbar.menu' })} onClick={() => showBurgerMenu()}>
+                    <div ref={burger.openerRef} className={`nav-icon-with-title ${burger.open && 'active'}`} title={intl.formatMessage({ id: 'perun.navbar.menu', defaultMessage: 'perun.navbar.menu' })} aria-expanded={burger.open} {...buttonProps(toggleBurgerMenu)}>
                         {<Icon name="IconCategory" />}
                         <p>{intl.formatMessage({ id: 'perun.navbar.menu', defaultMessage: 'perun.navbar.menu' })}</p>
                     </div>
@@ -88,46 +79,50 @@ const PerunNavbar = (props) => {
                             {tasksLength > 0 && <p className='nav-tasks-length'>{tasksLength}</p>}
                         </div>
                     )}
-                    <div onClick={() => setToggleNavOpt(true)} className={`nav-title-end ${toggleNavOpt && 'active'}`}>
+                    <div ref={userMenu.openerRef} className={`nav-title-end ${userMenu.open && 'active'}`} aria-expanded={userMenu.open} {...buttonProps(userMenu.toggle)}>
                         <div className='nav-icon-with-title'>
                             {img ? <img className="my-profile-icon-avatar" src={img} alt="User Avatar" /> : <Icon name="IconUser" />} <p>{props.userInfo.username}</p> </div>
                         <div className='perun-navbar-arrow'>{<Icon name="IconChevronDown" />}</div>
                     </div>
                 </div>
-                {toggleNavOpt && (
-                    <div ref={navOptRef} className='nav-options'>
+                {userMenu.open && (
+                    <div ref={userMenu.panelRef} className='nav-options'>
                         <div className='nav-option no-event'>
                             <p>{intl.formatMessage({ id: 'perun.navbar.usergr', defaultMessage: 'perun.navbar.usergr' })}</p>
                             <p>{props.userInfo?.defaultUserGroup?.groupName}</p>
                         </div>
                         {props?.languageOptions && props?.languageOptions.map(lang => (
-                            <div key={lang.locale} className={`nav-option ${props?.activeLanguage == lang?.language && 'nav-active-lang'}`} onClick={() => { props.changeLang(lang.locale, lang.language), setToggleNavOpt(false) }}>
+                            <div key={lang.locale} className={`nav-option ${props?.activeLanguage == lang?.language && 'nav-active-lang'}`} {...buttonProps(() => { props.changeLang(lang.locale, lang.language); userMenu.close() })}>
                                 <p>{lang.label}</p>
                             </div>
                         ))}
-                        <Link className='nav-option' to='/main/my-profile' onClick={() => setToggleNavOpt(false)} title={intl.formatMessage({ id: 'perun.navbar.edit', defaultMessage: 'perun.navbar.edit' })}>
+                        <Link className='nav-option' to='/main/my-profile' onClick={userMenu.close} title={intl.formatMessage({ id: 'perun.navbar.edit', defaultMessage: 'perun.navbar.edit' })}>
                             {<Icon name='IconEdit' />}
                             <p>{intl.formatMessage({ id: 'perun.navbar.edit', defaultMessage: 'perun.navbar.edit' })}</p>
                         </Link>
-                        <div className='nav-option' onClick={() => { props.logout(), setToggleNavOpt(false) }} title={intl.formatMessage({ id: 'perun.navbar.logout', defaultMessage: 'perun.navbar.logout' })}>
+                        <div className='nav-option' title={intl.formatMessage({ id: 'perun.navbar.logout', defaultMessage: 'perun.navbar.logout' })} {...buttonProps(() => { props.logout(); userMenu.close() })}>
                             {<Icon name="IconLogout" />}
                             <p>{intl.formatMessage({ id: 'perun.navbar.logout', defaultMessage: 'perun.navbar.logout' })}</p>
                         </div>
                     </div>
                 )}
             </div>
-            {toggleBurger && (
-                <div ref={burgerRef} className='nav-burger-menu'>
-                    {menuBurger.map(el => (
-                        !el['cardHidden'] && (
-                            <Link key={el.id} className='nav-burger-option' to={`/main/${el.id}`} onClick={() => setToggleBurger(false)}>
+            {burger.open && (
+                <div ref={burger.panelRef} className='nav-burger-menu'>
+                    {menuBurger.map(el => {
+                        const link = { className: 'nav-burger-option', onClick: burger.close }
+                        const content = (
+                            <>
                                 <div className='nav-burger-img'>
                                     <img src={`${getServerOrigin()}${el.imgPath}`} />
                                 </div>
                                 <p>{el.title}</p>
-                            </Link>
+                            </>
                         )
-                    ))}
+                        return el.id === LEGACY_NAITS
+                            ? <a key={el.id} href={`${window.location.origin}/naits/index.html`} {...link}>{content}</a>
+                            : <Link key={el.id} to={`/main/${el.id}`} {...link}>{content}</Link>
+                    })}
                 </div>
             )}
         </>

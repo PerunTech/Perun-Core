@@ -10,6 +10,7 @@ import { pluginManager } from '../../routes/PluginManager';
 import { alertUserResponse } from '../../elements';
 import { svConfig } from '../../config';
 import { getServerOrigin } from '../../functions/utils';
+import { isRoutable } from './moduleScreens';
 
 let arrayOfBundles
 class ModuleMenu extends React.Component {
@@ -196,9 +197,6 @@ class ModuleMenu extends React.Component {
       // From the previous state: the cards are set in loops, whose setStates are batched.
       const render = (id, card) =>
         this.setState(state => ({ cards: { ...state.cards, [id]: card } }));
-
-      const isRoutable = id =>
-        this.registry[id] && this.registry[id].routes && this.registry[id].routes.length > 0;
 
       let accessCard = <Link to={'/main/' + plugin.id}
         id={plugin.id}
