@@ -65,7 +65,7 @@ const GridCell = React.memo(function GridCell({ cell, width, row, rowIdx, active
 })
 
 // A click here ticks the box and is not a row click.
-const SelectCell = React.memo(function SelectCell({ cell, width, rowIdx, selected, active, tableRow, onSelectCell }) {
+const SelectCell = React.memo(function SelectCell({ cell, width, rowIdx, selected, active, tableRow, single, onSelectCell }) {
   return (
     <div
       role='gridcell'
@@ -80,7 +80,7 @@ const SelectCell = React.memo(function SelectCell({ cell, width, rowIdx, selecte
       }}
     >
       <label className='perun-grid-select' style={LAYOUT.select}>
-        <input type='checkbox' checked={selected} onChange={(event) => tableRow.getToggleSelectedHandler()(event)} />
+        <input type={single ? 'radio' : 'checkbox'} checked={selected} onChange={(event) => tableRow.getToggleSelectedHandler()(event)} />
       </label>
     </div>
   )
@@ -89,7 +89,7 @@ const SelectCell = React.memo(function SelectCell({ cell, width, rowIdx, selecte
 // Memoized: scrolling keeps a row's props, and activeIdx is -1 unless the active cell is in this row,
 // so moving it draws only the two rows it leaves and enters.
 export const GridRow = React.memo(function GridRow({
-  row, rowIdx, rowId, ariaRowIndex, top, cells, widths, types, selected, clicked, activeIdx, tableRow, onSelectCell
+  row, rowIdx, rowId, ariaRowIndex, top, cells, widths, types, selected, clicked, activeIdx, tableRow, single, onSelectCell
 }) {
   return (
     <div
@@ -124,6 +124,7 @@ export const GridRow = React.memo(function GridRow({
           selected={selected}
           active={activeIdx === cell.idx}
           tableRow={tableRow}
+          single={single}
           onSelectCell={onSelectCell}
         />
       )))}
