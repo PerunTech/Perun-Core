@@ -51,6 +51,7 @@ export default function TanStackGridBody({
   }, [])
 
   const hasSelection = Boolean(selection)
+  const single = hasSelection && selection.single === true
   const selectedKeys = selection ? selection.selectedKeys : undefined
   const minWidth = minColumnWidth || DEFAULT_MIN_COLUMN_WIDTH
 
@@ -116,6 +117,7 @@ export default function TanStackGridBody({
     getRowId,
     columnResizeMode: 'onChange',
     enableRowSelection: hasSelection,
+    enableMultiRowSelection: !single,
     state: { rowSelection },
     onRowSelectionChange: handleRowSelectionChange
   })
@@ -226,6 +228,7 @@ export default function TanStackGridBody({
             clicked={isClicked(row, item.index)}
             activeIdx={selectedCell.rowIdx === item.index ? selectedCell.idx : -1}
             tableRow={hasSelection ? tableRows[item.index] : undefined}
+            single={single}
             onSelectCell={activateCell}
           />
         )
@@ -241,7 +244,7 @@ export default function TanStackGridBody({
         role='grid'
         aria-rowcount={rows.length + headerRowCount}
         aria-colcount={cells.length}
-        aria-multiselectable={hasSelection || undefined}
+        aria-multiselectable={(hasSelection && !single) || undefined}
         className={classNames('perun-grid', { 'perun-grid--resizing': Boolean(columnResizing.isResizingColumn) })}
         style={{ ...LAYOUT.grid, height: gridHeight }}
       >
@@ -260,6 +263,17 @@ export default function TanStackGridBody({
               <div role='row' aria-rowindex={1} className='perun-grid-header-row' style={LAYOUT.headerRow}>
                 {headers.map((header, idx) => {
                   const cell = cells[idx]
+                  if (!cell.column && single) {
+                    return (
+                      <div
+                        key={cell.id}
+                        role='columnheader'
+                        data-column-key={cell.id}
+                        className='perun-grid-header-cell perun-grid-header-cell--select'
+                        style={{ ...LAYOUT.headerCell, width: widths[idx] }}
+                      />
+                    )
+                  }
                   if (!cell.column) {
                     return (
                       <div

@@ -73,7 +73,7 @@ function NoRows({ height }) {
 // a path), else a services path. params replace %PARAM_NAME in a path.
 function GenericGrid(props) {
   const {
-    id, session, gridType, params, configTableName, dataTableName, printout, enableMultiSelect,
+    id, session, gridType, params, configTableName, dataTableName, printout, enableMultiSelect, enableSingleSelect,
     onRowClickFunct, onSelectChangeFunct, handleRowUpdatedFunct, addRowSub, toggleCustomButton, customButton, refreshData
   } = props
   // The first render may still see the slice a previous grid with this id left.
@@ -293,6 +293,8 @@ function GenericGrid(props) {
   const className = props.className || 'reactGrid'
   const filtered = filtersApplied(filters)
   const ticked = selectedKeys.length
+  const single = enableSingleSelect === true
+  const selectable = single || enableMultiSelect === true
 
   return (
     <div>
@@ -341,7 +343,7 @@ function GenericGrid(props) {
                     {filtered && ` ${label(intl, 'main.grids.rowcount_of')} ${rows.length}`}
                   </span>
                 </div>
-                {enableMultiSelect === true && ticked > 0 && (
+                {selectable && ticked > 0 && (
                   <div className='selected-rows-container perun-grid-selection'>
                     <Icon name='IconChecks' size={16} />
                     <span id='reactGridspan3'><span className='rowcount-value'>{ticked}</span> {rowText}</span>
@@ -368,8 +370,9 @@ function GenericGrid(props) {
             onRowClick={onRowClick}
             onRowsUpdated={handleRowUpdated}
             clickedRow={clickedRow || undefined}
-            selection={enableMultiSelect === true ? {
+            selection={selectable ? {
               selectedKeys,
+              single,
               onRowsSelected,
               onRowsDeselected
             } : null}
@@ -377,7 +380,7 @@ function GenericGrid(props) {
               // As drawn: the body hands the menu the row's position on screen.
               rows={shownRows}
               id={id}
-              enableMultiSelect={enableMultiSelect}
+              enableMultiSelect={selectable}
               gridConfig={columns}
               editContextFunc={props.editContextFunc} />
             }
