@@ -12,6 +12,7 @@ import { isAmbiguous } from '../People/aclCatalog'
 import { sameId, sortPeople } from '../People/people'
 import { effectColumns, effectRows, fitHeight, withAside } from '../People/grids'
 import { Banner, InspectorHead, Split, ViewSwitch, quietSuccess, useLabels } from '../People/ui'
+import { PanelLoader } from '../People/Loader'
 import { uniqueMembers } from './GroupMembers'
 import {
   effectSummary, emptyEdits, groupLevels, levelCode, memberEffects, planGroupEdit, pruneEdits
@@ -148,7 +149,7 @@ const GroupPermissions = ({ svSession, group, acl }) => {
   const viewedRows = useMemo(() => (viewed ? effectRows(viewed.effect, { label }) : []), [viewed, label])
 
   if (acl.failed) return <p className='people-empty'>{t('perun.people.routes_failed')}</p>
-  if (!data) return <p className='people-empty'>{t('perun.people.loading')}</p>
+  if (!data) return <PanelLoader />
 
   const pickedTable = tables.find(table => sameId(table.id, picked))
   const toggle = (set) => {

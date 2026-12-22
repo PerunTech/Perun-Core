@@ -5,6 +5,7 @@ import { alertUserResponse, Icon } from '../../../elements'
 import { getDynamicKey } from '../../../functions/utils'
 import { getLinkedTables, linkRecord, searchRecords, unlinkRecord } from './peopleApi'
 import { InlineConfirm, quietSuccess, useLabels } from './ui'
+import { PanelLoader } from './Loader'
 
 const PersonLinks = ({ svSession, person }) => {
   const t = useLabels()
@@ -74,7 +75,7 @@ const PersonLinks = ({ svSession, person }) => {
     })
   }
 
-  if (!tables) return <p className='people-empty'>{t('perun.people.loading')}</p>
+  if (!tables) return <PanelLoader />
   if (!tables.length) return <p className='people-empty'>{t('perun.people.no_link_tables')}</p>
 
   const values = { user: person.userName, record: recordId(confirm === 'link' ? picked : selected) }

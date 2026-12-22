@@ -10,6 +10,7 @@ import { fullName, isActive, sameId, sortPeople } from '../People/people'
 import { withAside } from '../People/grids'
 import { useAclData } from '../People/useAclData'
 import { useLabels } from '../People/ui'
+import { PanelLoader } from '../People/Loader'
 import LevelEditor from '../People/LevelEditor'
 import { checkCode, checkTable } from './accessCheck'
 import CodeFix from './CodeFix'
@@ -96,7 +97,7 @@ const AccessCheck = ({ svSession, openPerson }) => {
   const result = () => {
     if (!personId) return <p className='people-note'>{t('perun.check.pick_person')}</p>
     if (loaded?.failed && sameId(loaded.id, personId)) return <p className='people-note'>{t('perun.people.access_failed')}</p>
-    if (!matrix || !person) return <p className='people-note'>{t('perun.people.loading')}</p>
+    if (!matrix || !person) return <PanelLoader />
     if (!check) return <p className='people-note'>{t(mode === 'table' ? 'perun.check.pick_table' : 'perun.check.pick_code')}</p>
     const yes = check.verdict !== 'no'
     return (

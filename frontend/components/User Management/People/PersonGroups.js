@@ -7,6 +7,7 @@ import { getAllGroups, getGroups, runGroupPlan } from './peopleApi'
 import { addableGroups, makeDefaultPlan, sameId, sortGroups } from './people'
 import { GroupActionsContext, fitHeight, groupColumns, groupRows } from './grids'
 import { Banner, InlineConfirm, quietSuccess, useLabels } from './ui'
+import { PanelLoader } from './Loader'
 
 const PersonGroups = ({ svSession, person, self }) => {
   const t = useLabels()
@@ -48,7 +49,7 @@ const PersonGroups = ({ svSession, person, self }) => {
   const rows = useMemo(() => groupRows(groups || []), [groups])
   const actions = useMemo(() => ({ busy, self, ask: (op, id) => setConfirm({ op, id }) }), [busy, self])
 
-  if (!groups) return <p className='people-empty'>{t('perun.people.loading')}</p>
+  if (!groups) return <PanelLoader />
 
   const current = groups.find(group => group.isDefault)
   const options = addableGroups(allGroups, groups)

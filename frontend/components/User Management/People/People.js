@@ -5,8 +5,11 @@ import { listPeople } from './peopleApi'
 import { sameId, sortPeople } from './people'
 import { PEOPLE, USERS_LIST, peopleColumns, peopleRows } from './grids'
 import { useLabels } from './ui'
+import { GridLoader, PanelLoader } from './Loader'
 import PersonPage from './PersonPage'
 import NewPerson from './NewPerson'
+
+const LIST_HEIGHT = 0.65
 
 // The list stays mounted under an open person, so its filters and scroll are still there on the way back.
 const People = ({ svSession, id, tab, navigate }) => {
@@ -61,7 +64,7 @@ const People = ({ svSession, id, tab, navigate }) => {
         />
       )
     }
-    if (people === undefined) return <p className='people-empty'>{t('perun.people.loading')}</p>
+    if (people === undefined) return <PanelLoader />
     return <p className='people-empty'>{t('perun.people.not_found')}</p>
   }
 
@@ -75,7 +78,7 @@ const People = ({ svSession, id, tab, navigate }) => {
               gridType='SEARCH_GRID_DATA'
               configTableName={columns}
               dataTableName={rows}
-              heightRatio={0.65}
+              heightRatio={LIST_HEIGHT}
               onRowClickFunct={(_grid, _rowIdx, row) => navigate(row[`${PEOPLE}.PKID`])}
               toggleCustomButton
               customButton={() => navigate('new')}
@@ -83,7 +86,7 @@ const People = ({ svSession, id, tab, navigate }) => {
               customButtonClassName='people-new-button'
             />
           )
-          : <p className='people-empty'>{t('perun.people.loading')}</p>}
+          : <GridLoader columns={columns} heightRatio={LIST_HEIGHT} />}
       </section>
       {id && (
         <section className='people-main'>
