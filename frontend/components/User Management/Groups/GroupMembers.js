@@ -5,6 +5,7 @@ import { getGroupMembers } from '../People/peopleApi'
 import { sortPeople } from '../People/people'
 import { PEOPLE, peopleColumns, peopleRows } from '../People/grids'
 import { useLabels } from '../People/ui'
+import { PanelLoader } from '../People/Loader'
 
 const fileSafe = (text) => String(text).replace(/[^\w-]/g, '_')
 
@@ -31,7 +32,7 @@ const GroupMembers = ({ svSession, group, openPerson }) => {
   const columns = useMemo(() => peopleColumns(t), [t])
   const rows = useMemo(() => (members ? peopleRows(members) : []), [members])
 
-  if (members === undefined) return <p className='people-empty'>{t('perun.people.loading')}</p>
+  if (members === undefined) return <PanelLoader />
 
   return (
     <div className='people-group-members'>

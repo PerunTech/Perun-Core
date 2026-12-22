@@ -5,6 +5,7 @@ import { LEVELS } from '../People/permissionMatrix'
 import { holdersOf, isAmbiguous } from '../People/aclCatalog'
 import { useAclData } from '../People/useAclData'
 import { Banner, InspectorHead, Split, useLabels } from '../People/ui'
+import { PanelLoader } from '../People/Loader'
 import { KINDS, PERMISSION_CODES, catalogColumns, catalogRows } from './codeGrids'
 import CodeBuilder from './CodeBuilder'
 
@@ -80,7 +81,7 @@ const PermissionCodes = ({ svSession, openGroup }) => {
   const rows = useMemo(() => (data ? catalogRows(data, { kinds, onlyHeld, t }) : []), [data, kinds, onlyHeld, t])
 
   if (acl.failed) return <div className='people people-codes'><p className='people-empty'>{t('perun.codes.failed')}</p></div>
-  if (!data) return <div className='people people-codes'><p className='people-empty'>{t('perun.people.loading')}</p></div>
+  if (!data) return <div className='people people-codes'><PanelLoader /></div>
 
   const counts = Object.fromEntries(KINDS.map(kind => [kind, data.acls.filter(entry => entry.kind === kind).length]))
   const clear = () => {

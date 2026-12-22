@@ -10,6 +10,7 @@ import { LEVELS, countWithAccess, filterRows, readMatrix, tableLabel } from './p
 import { accessState } from './accessRoutes'
 import { ACCESS, Chips, GRANTS, accessColumns, accessRows, grantRows, otherColumns, otherRows } from './grids'
 import { Banner, InspectorHead, Split, ViewSwitch, useLabels } from './ui'
+import { PanelLoader } from './Loader'
 import LevelEditor from './LevelEditor'
 
 const fileSafe = (text) => String(text).replace(/[^\w-]/g, '_')
@@ -83,7 +84,7 @@ const PersonAccess = ({ svSession, person }) => {
   const other = useMemo(() => (matrix && !matrix.bypass ? otherRows(matrix, t) : []), [matrix, t])
 
   if (failed) return <p className='people-empty'>{t('perun.people.access_failed')}</p>
-  if (!matrix) return <p className='people-empty'>{t('perun.people.loading')}</p>
+  if (!matrix) return <PanelLoader />
 
   const pickedRow = matrix.rows.find(row => sameId(row.id, picked))
   const systemCount = matrix.rows.filter(row => row.system).length

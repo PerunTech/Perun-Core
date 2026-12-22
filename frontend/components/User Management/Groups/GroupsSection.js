@@ -5,9 +5,12 @@ import { getGroupRows } from '../People/peopleApi'
 import { useAclData } from '../People/useAclData'
 import { sameId } from '../People/people'
 import { useLabels } from '../People/ui'
+import { GridLoader, PanelLoader } from '../People/Loader'
 import { USER_GROUPS, groupListColumns, groupListRows, sortByName, toGroupRecord } from './groupGrids'
 import GroupPage from './GroupPage'
 import GroupDetails from './GroupDetails'
+
+const LIST_HEIGHT = 0.65
 
 // The list stays mounted under an open group, so its filters and scroll are still there on the way back.
 const GroupsSection = ({ svSession, id, tab, navigate, openPerson }) => {
@@ -68,7 +71,7 @@ const GroupsSection = ({ svSession, id, tab, navigate, openPerson }) => {
         />
       )
     }
-    if (groups === undefined) return <p className='people-empty'>{t('perun.people.loading')}</p>
+    if (groups === undefined) return <PanelLoader />
     return <p className='people-empty'>{t('perun.groups.not_found')}</p>
   }
 
@@ -82,7 +85,7 @@ const GroupsSection = ({ svSession, id, tab, navigate, openPerson }) => {
               gridType='SEARCH_GRID_DATA'
               configTableName={columns}
               dataTableName={rows}
-              heightRatio={0.65}
+              heightRatio={LIST_HEIGHT}
               onRowClickFunct={(_grid, _rowIdx, row) => navigate(row[`${USER_GROUPS}.PKID`])}
               toggleCustomButton
               customButton={() => navigate('new')}
@@ -90,7 +93,7 @@ const GroupsSection = ({ svSession, id, tab, navigate, openPerson }) => {
               customButtonClassName='people-new-button'
             />
           )
-          : <p className='people-empty'>{t('perun.people.loading')}</p>}
+          : <GridLoader columns={columns} heightRatio={LIST_HEIGHT} />}
       </section>
       {id && (
         <section className='people-main'>

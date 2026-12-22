@@ -9,6 +9,7 @@ import { useAclData } from './useAclData'
 import { sameId } from './people'
 import { effectColumns, effectRows, fitHeight } from './grids'
 import { Banner, quietSuccess, useLabels } from './ui'
+import { PanelLoader } from './Loader'
 
 const NAMES_SHOWN = 5
 
@@ -172,7 +173,7 @@ const LevelEditor = ({ svSession, person, row, state, label, prefix, onApplied, 
   let body = null
   if (target !== null) {
     if (failed) body = <p className='people-note'>{t('perun.people.routes_failed')}</p>
-    else if (!base || (raising && !routes)) body = <p className='people-note'>{t('perun.people.routes_loading')}</p>
+    else if (!base || (raising && !routes)) body = <PanelLoader compact />
     else body = raising ? raiseBody() : lowerBody()
   }
 

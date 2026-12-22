@@ -5,6 +5,7 @@ import GenericGrid from '../../../elements/grid/GenericGrid'
 import { getGroups, runGroupPlan } from '../People/peopleApi'
 import { effectColumns, effectRows, fitHeight } from '../People/grids'
 import { quietSuccess, useLabels } from '../People/ui'
+import { PanelLoader } from '../People/Loader'
 import { codeRoutes } from './accessCheck'
 
 // The groups that would give a missing code, each with what else joining it changes for the person.
@@ -52,7 +53,7 @@ const CodeFix = ({ svSession, person, state, aclId, code, data, label, prefix, o
   const sideText = (side) => (side ? t('perun.people.route_side', { user, count: side }) : t('perun.people.route_no_side', { user }))
 
   let body
-  if (!routes) body = <p className='people-note'>{t('perun.people.routes_loading')}</p>
+  if (!routes) body = <PanelLoader compact />
   else if (!routes.length) body = <p className='people-note'>{t('perun.check.no_code_routes', { code })}</p>
   else {
     body = (
