@@ -3,6 +3,7 @@ import { pluginManager } from '../../routes/PluginManager'
 
 // A separate app on its own page, never loaded as a plugin.
 export const LEGACY_NAITS = 'naits'
+export const legacyNaitsUrl = () => `${window.location.origin}/naits/index.html`
 
 export const isRoutable = (id) => pluginManager.getRegistry()[id]?.routes?.length > 0
 

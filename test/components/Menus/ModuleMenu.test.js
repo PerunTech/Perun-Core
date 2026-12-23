@@ -126,6 +126,14 @@ describe('ModuleMenu', () => {
     expect(cards()).toEqual([])
   })
 
+  it('links the legacy naits card to its own page, without loading a naits script', async () => {
+    axios.get.mockResolvedValue({ data: { data: [card('naits')] } })
+    await mount()
+    expect(plugins.pending).toEqual({})
+    expect(cards()).toEqual(['naits'])
+    expect(host.querySelector('#naits').getAttribute('href')).toBe(`${window.location.origin}/naits/index.html`)
+  })
+
   describe('with a direct-access card', () => {
     let replace
     beforeEach(() => {
