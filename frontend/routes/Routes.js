@@ -1,8 +1,9 @@
 import React, { Suspense, useState } from 'react';
-import { Router as ReactRouter, Switch, Redirect } from 'react-router-dom';
+import { Router as ReactRouter, Switch, Redirect, Route } from 'react-router-dom';
 import { createHashHistory } from 'history';
 import { Loading, Footer, HomeMenu } from '../components/ComponentsIndex';
 import { connect } from 'react-redux';
+import NotFound from '../components/NotFound/NotFound';
 
 const Routes = (props) => {
     // Made once: Router keeps the history it was first given and warns on every render that brings another.
@@ -16,7 +17,7 @@ const Routes = (props) => {
                         <Switch>
                             <Redirect exact from='/' to='/home/login' />
                             {Object.values(props.routes).map(route => route)}
-                            <Redirect exact from='*' to='/404' />
+                            <Route component={NotFound} />
                         </Switch>
                         <Footer />
                     </React.Fragment>
