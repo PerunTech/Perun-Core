@@ -10,7 +10,7 @@ import { pluginManager } from '../../routes/PluginManager';
 import { alertUserResponse } from '../../elements';
 import { svConfig } from '../../config';
 import { getServerOrigin } from '../../functions/utils';
-import { isRoutable } from './moduleScreens';
+import { isRoutable, legacyNaitsUrl } from './moduleScreens';
 
 let arrayOfBundles
 class ModuleMenu extends React.Component {
@@ -229,7 +229,7 @@ class ModuleMenu extends React.Component {
 
     // tmp transition for old naits module 
     if (plugin.id === 'naits')
-      finalUrl = currentUrl + '/naits/index.html'
+      finalUrl = legacyNaitsUrl()
 
     this.leaving = true
     return location.replace(finalUrl);
@@ -316,12 +316,8 @@ class ModuleMenu extends React.Component {
           id={plugin.id}
           className='moduleCard'
           key={plugin.id}
-          onClick={() => {
-            let url = window.location.href
-            let arr = url.split("/");
-            let currentUrl = arr[0] + "//" + arr[2]
-            location.replace(currentUrl + '/naits/index.html');
-          }} >
+          href={legacyNaitsUrl()}
+        >
           <div className='box'>
             <div className='cardImgTop'>
               <img src={plugin.imgPath} />

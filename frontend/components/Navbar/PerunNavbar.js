@@ -10,7 +10,7 @@ import { createHashHistory } from 'history';
 import NavbarHelp from './NavbarHelp'
 import { buttonProps } from './buttonProps'
 import { useNavDropdown } from './useNavDropdown'
-import { LEGACY_NAITS, hasScreen } from '../Menus/moduleScreens'
+import { LEGACY_NAITS, hasScreen, legacyNaitsUrl } from '../Menus/moduleScreens'
 const PerunNavbar = (props) => {
     const intl = useIntl()
     let hashHistory = createHashHistory();
@@ -122,7 +122,7 @@ const PerunNavbar = (props) => {
                             </>
                         )
                         return el.id === LEGACY_NAITS
-                            ? <a key={el.id} href={`${window.location.origin}/naits/index.html`} {...link}>{content}</a>
+                            ? <a key={el.id} href={legacyNaitsUrl()} {...link}>{content}</a>
                             : <Link key={el.id} to={`/main/${el.id}`} {...link}>{content}</Link>
                     })}
                 </div>
