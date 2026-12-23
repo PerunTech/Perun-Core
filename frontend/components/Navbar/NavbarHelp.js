@@ -6,6 +6,7 @@ import { Icon } from '../../elements'
 import { HTML_KIND, PDF_KIND } from '../../elements/guides/helpNames'
 import { createBlobCache } from '../../elements/guides/helpApi'
 import { guideTitle, moduleIdFromPath } from '../../elements/guides/routeGuides'
+import { buttonProps } from './buttonProps'
 import { useDrawerWidth } from './useDrawerWidth'
 import { useDrawerExports } from './useDrawerExports'
 import { useGuideDoc } from './useGuideDoc'
@@ -171,7 +172,8 @@ const NavbarHelp = () => {
         <div
           className={`nav-title-help${open ? ' active' : ''}`}
           title={fmt('perun.navbar.help')}
-          onClick={toggle}
+          aria-expanded={open}
+          {...buttonProps(toggle)}
         >
           <Icon name='IconBook' />
         </div>
