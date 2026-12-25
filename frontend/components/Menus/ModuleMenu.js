@@ -1,7 +1,6 @@
 import { name as packageName } from '../../../package.json';
 import React from 'react'
 import { IntlContext } from 'react-intl'
-import { Link } from 'react-router-dom'
 import axios from 'axios'
 import { connect } from 'react-redux'
 import { Loading } from '../ComponentsIndex';
@@ -9,8 +8,8 @@ import { store } from '../../model';
 import { pluginManager } from '../../routes/PluginManager';
 import { alertUserResponse } from '../../elements';
 import { svConfig } from '../../config';
-import { getServerOrigin } from '../../functions/utils';
 import { isRoutable, legacyNaitsUrl } from './moduleScreens';
+import ModuleCards from './ModuleCards';
 
 let arrayOfBundles
 class ModuleMenu extends React.Component {
@@ -18,12 +17,10 @@ class ModuleMenu extends React.Component {
     super(props)
     // Loading until the card list is in and every plugin script has loaded or failed.
     this.state = { cards: {}, loading: true, hasCardForDirectAccess: false }
-    this.server = getServerOrigin();
 
     // Mutable and owned by pluginManager, so not in state.
     this.registry = pluginManager.getRegistry();
     this.self = packageName;
-    this.setLegacyNaits = this.setLegacyNaits.bind(this)
   }
 
   componentDidMount() {
@@ -194,30 +191,13 @@ class ModuleMenu extends React.Component {
     if (plugin.cardDirectAccess) {
       this.goDirectToRoute(plugin);
     } else {
-      // From the previous state: the cards are set in loops, whose setStates are batched.
-      const render = (id, card) =>
-        this.setState(state => ({ cards: { ...state.cards, [id]: card } }));
-
-      let accessCard = <Link to={'/main/' + plugin.id}
-        id={plugin.id}
-        className='moduleCard'
-        key={plugin.id}
-      >
-        <div className='box'>
-          <div className='cardImgTop'>
-            <img src={this.server + plugin.imgPath} />
-          </div>
-          <div title={plugin.text} className='cardBody' >
-            <h5 className='card-title'>{plugin.title}</h5>
-          </div>
-        </div>
-      </Link>;
-
-      plugin.id === this.self
-        ? render(plugin.id, accessCard)
-        : isRoutable(plugin.id) && !plugin.cardHidden && render(plugin.id, accessCard);
+      const isShown = plugin.id === this.self || (isRoutable(plugin.id) && !plugin.cardHidden);
+      if (isShown) this.addCard(plugin);
     }
   }
+
+  // From the previous state: the cards are set in loops, whose setStates are batched.
+  addCard = plugin => this.setState(state => ({ cards: { ...state.cards, [plugin.id]: plugin } }));
 
   goDirectToRoute = plugin => {
     let url = window.location.href
@@ -278,7 +258,7 @@ class ModuleMenu extends React.Component {
       if (naitsPlugin.cardDirectAccess) {
         this.goDirectToRoute(naitsPlugin);
       }
-      this.setLegacyNaits(naitsPlugin);
+      this.addCard(naitsPlugin);
       const index = data.findIndex(x => x.id === "naits");
       if (index !== undefined) data.splice(index, 1);
     }
@@ -309,37 +289,12 @@ class ModuleMenu extends React.Component {
   pluginsSettled = () => {
     this.directAccess ? this.directAccessSettled() : this.setState({ loading: false })
   }
-  setLegacyNaits(plugin) {
-    return plugin && this.setState(state => ({
-      cards: {
-        ...state.cards, [plugin.id]: <a
-          id={plugin.id}
-          className='moduleCard'
-          key={plugin.id}
-          href={legacyNaitsUrl()}
-        >
-          <div className='box'>
-            <div className='cardImgTop'>
-              <img src={plugin.imgPath} />
-            </div>
-            <div title={plugin.text} className='cardBody' >
-              <h5 className='card-title'>{plugin.title}</h5>
-            </div>
-          </div>
-        </a>
-      }
-    }));
-  }
 
   render() {
     const { cards, loading, hasCardForDirectAccess } = this.state;
 
     // Going straight to a plugin keeps Loading up until the page has left the menu.
-    return loading || hasCardForDirectAccess ? <Loading /> : (
-      <div id='holderCards' className='holderCards'>
-        <div id='mainGrid' className={'mainGrid'}>{Object.values(cards)}</div>
-      </div>
-    )
+    return loading || hasCardForDirectAccess ? <Loading /> : <ModuleCards modules={Object.values(cards)} />
   }
 }
 

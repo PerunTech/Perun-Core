@@ -45,11 +45,11 @@ describe('PerunNavbar', () => {
     document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }))
   })
   const focus = (el) => act(() => el.focus())
-  const mount = (props) => {
+  const mount = (props, path = '/main') => {
     const state = createStore((s) => s, { security: { svSession: 'sid' }, userInfo: { username: 'someone' } })
     return act(async () => root.render(h(Provider, { store: state },
       h(IntlProvider, { locale: 'en', messages: {}, onError: () => {} },
-        h(MemoryRouter, null, h(PerunNavbar, { languageOptions: languages, activeLanguage: 'en_US', changeLang, logout, ...props }))))))
+        h(MemoryRouter, { initialEntries: [path] }, h(PerunNavbar, { languageOptions: languages, activeLanguage: 'en_US', changeLang, logout, ...props }))))))
   }
   const store = (cards) => localStorage.setItem('bundleStorage', JSON.stringify(cards))
 
@@ -219,5 +219,87 @@ describe('PerunNavbar', () => {
     focus(tasks)
     press(key)
     expect(window.location.hash).toBe('#/main/control-programs/user-controls/')
+  })
+
+  describe('with window.moduleHome set', () => {
+    const title = () => find('.nav-title')
+    const modules = () => [...host.querySelectorAll('.nav-module-list .nav-burger-option')]
+    const remount = async (path, props) => {
+      act(() => root.unmount())
+      root = createRoot(host)
+      await mount(props, path)
+    }
+
+    beforeEach(() => {
+      window.moduleHome = { title: 'Registry' }
+      plugins.registry = { farm: loaded('/main/farm'), herd: loaded('/main/herd') }
+      store([card('farm'), card('herd'), card('naits')])
+    })
+    afterEach(() => { delete window.moduleHome })
+
+    it('turns the title into the switcher, with the current module marked', async () => {
+      await remount('/main/farm/42')
+      expect(menuOpener()).toBeNull()
+      expect(title().getAttribute('role')).toBe('button')
+      expect(title().getAttribute('aria-expanded')).toBe('false')
+      click(title())
+      expect(title().getAttribute('aria-expanded')).toBe('true')
+      expect(modules().map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([['farm', 'page'], ['herd', null], ['naits', null]])
+      click(modules()[1])
+      expect(menuPanel()).toBeNull()
+    })
+
+    it('opens with the keyboard on its first module, and Escape goes back to it', async () => {
+      await remount('/main/farm')
+      focus(title())
+      press('Enter')
+      expect(document.activeElement).toBe(modules()[0])
+      press('Escape')
+      expect(menuPanel()).toBeNull()
+      expect(document.activeElement).toBe(title())
+    })
+
+    it.each([
+      ['on the main screen', '/main', [card('farm'), card('herd')]],
+      ['with no other module', '/main/farm', [card('farm'), card('herd', { cardHidden: true })]],
+      ['before the modules are known', '/main/farm', null]
+    ])('keeps a plain title %s', async (_when, path, cards) => {
+      cards ? store(cards) : localStorage.clear()
+      await remount(path)
+      expect(title().getAttribute('role')).toBeNull()
+      expect(title().tabIndex).toBe(-1)
+    })
+
+    it('offers the only module from a screen outside it', async () => {
+      store([card('farm')])
+      await remount('/main/my-profile')
+      click(title())
+      expect(modules().map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([['farm', null]])
+    })
+
+    it('has the languages in the bar, and changes to the other one only', async () => {
+      await remount('/main')
+      const [english, georgian] = host.querySelectorAll('.nav-language')
+      expect(english.getAttribute('aria-pressed')).toBe('true')
+      click(english)
+      expect(changeLang).not.toHaveBeenCalled()
+      click(georgian)
+      expect(changeLang).toHaveBeenCalledWith('ka-GE', 'ka_GE')
+    })
+
+    it('keeps the title a screen wrote when the assets turn it on late', async () => {
+      const home = window.moduleHome
+      delete window.moduleHome
+      await remount('/main/farm')
+      find('#identificationScreen').textContent = 'Farms'
+      expect(menuOpener()).not.toBeNull()
+      act(() => {
+        window.moduleHome = home
+        window.dispatchEvent(new Event('modulehome'))
+      })
+      expect(menuOpener()).toBeNull()
+      expect(title().getAttribute('role')).toBe('button')
+      expect(title().textContent).toBe('Farms')
+    })
   })
 })
