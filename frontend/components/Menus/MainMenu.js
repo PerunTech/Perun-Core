@@ -12,6 +12,7 @@ import { submitForm } from '../Logon/utils'
 import PerunNavbar from '../Navbar/PerunNavbar'
 import Loading from '../Loading/Loading'
 import { changeLanguageAndLocale } from '../../client'
+import { fetchModules, storeModules } from './moduleScreens'
 
 const MainMenu = (props) => {
   const hashHistory = createHashHistory()
@@ -141,7 +142,7 @@ const MainMenu = (props) => {
 
   const switchServerLanguage = (lang, locale) => {
     let url = window.server + `/SvSecurity/i18n/${lang}/perun/${props.token}`
-    axios.get(url).then(() => {
+    axios.get(url).then(refreshModules).then(() => {
       if (locale) {
         changeLanguageAndLocale(locale, lang)
       }
@@ -149,6 +150,13 @@ const MainMenu = (props) => {
       console.error(err)
     })
   }
+
+  // Their names come translated from the server, and only the main screen fetches them by itself.
+  const refreshModules = () => fetchModules(props.token).then(res => {
+    if (res?.data?.data?.length) storeModules(res.data.data)
+  }).catch(err => {
+    console.error(err)
+  })
 
   const shouldRenderTasks = () => {
     const url = `${window.server}/WsConf/params/get/sys/SHOW_TASKS_NAVBAR`

@@ -1,14 +1,12 @@
 import { name as packageName } from '../../../package.json';
 import React from 'react'
 import { IntlContext } from 'react-intl'
-import axios from 'axios'
 import { connect } from 'react-redux'
 import { Loading } from '../ComponentsIndex';
 import { store } from '../../model';
 import { pluginManager } from '../../routes/PluginManager';
 import { alertUserResponse } from '../../elements';
-import { svConfig } from '../../config';
-import { isRoutable, legacyNaitsUrl } from './moduleScreens';
+import { fetchModules, isRoutable, legacyNaitsUrl, storeModules } from './moduleScreens';
 import ModuleCards from './ModuleCards';
 
 let arrayOfBundles
@@ -38,14 +36,14 @@ class ModuleMenu extends React.Component {
   }
 
   getConfigCards = () => {
-    this.loadModuleCardsConfig().then(res => {
+    fetchModules(this.props.svSession).then(res => {
       if (!res?.data?.data?.length) {
         this.setState({ loading: false })
       }
       if (res?.data?.data) {
         const data = res.data
         store.dispatch({ type: 'GET_MODULE_LINKS', payload: { data } })
-        localStorage.setItem('bundleStorage', JSON.stringify(data.data));
+        storeModules(data.data)
         for (let i = 0; i < data.data.length; i++) {
           if (data.data[i]?.id === 'perun-core') {
             store.dispatch({ type: 'accessAdminConsole', payload: true });
@@ -74,39 +72,6 @@ class ModuleMenu extends React.Component {
       this.setState({ loading: false })
       alertUserResponse({ response: err })
     })
-  }
-
-  // perun.pluginCardsPayload in localStorage, else window.localPluginCardsUrl or perun.pluginCardsUrl,
-  // else the backend.
-  loadModuleCardsConfig = () => {
-    const localPayload = localStorage.getItem('perun.pluginCardsPayload');
-    if (localPayload) {
-      try {
-        const parsed = JSON.parse(localPayload);
-        const payloadData = Array.isArray(parsed) ? parsed : parsed?.data;
-        if (Array.isArray(payloadData)) {
-          return Promise.resolve({
-            data: {
-              type: 'SUCCESS',
-              title: 'Loaded plugins from localStorage',
-              message: 'Loaded plugins from localStorage',
-              label_code: null,
-              data: payloadData
-            }
-          });
-        }
-      } catch (e) {
-        console.error('Invalid local plugin payload in localStorage key perun.pluginCardsPayload', e);
-      }
-    }
-
-    const localUrl = window.localPluginCardsUrl || localStorage.getItem('perun.pluginCardsUrl');
-    if (localUrl) {
-      return axios.get(localUrl);
-    }
-
-    const url = `${svConfig.restSvcBaseUrl}${svConfig.triglavRestVerbs.GET_CONFIGURATION_MODULE_DB}${this.props.svSession}`;
-    return axios.get(url);
   }
 
   loadPluginsForDirectAccess = (data) => {
