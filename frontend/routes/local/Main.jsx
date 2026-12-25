@@ -1,17 +1,7 @@
 import React, { lazy } from 'react';
 import { Configurator } from '../../loadConfiguration';
-import { routeGuard } from '../routeGuard';
-import { svSessionRegxp } from '../../model';
-import { Loading } from '../../components/ComponentsIndex';
 
-const UserIsNotAuthenticatedSoNeverEnter = routeGuard({
-    redirectPath: '/',
-    authenticatedSelector: state => svSessionRegxp(state.security.svSession),
-    authenticatingSelector: state => state.security.isBusy,
-    wrapperDisplayName: 'UserIsNotAuthenticatedSoNeverEnter',
-    AuthenticatingComponent: Loading
-});
-const ModuleMenu = UserIsNotAuthenticatedSoNeverEnter(lazy(() => import('../../components/Menus/ModuleMenu')))
+const ModuleMenu = lazy(() => import('../../components/Menus/ModuleMenu'))
 const Component = props => {
     return <Configurator key='ModuleMenuConfigurator' type='MODULE_MENU'>
         <ModuleMenu {...props} />

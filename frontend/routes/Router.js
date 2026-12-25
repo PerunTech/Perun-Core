@@ -3,6 +3,7 @@ import { Route } from 'react-router-dom';
 import { store } from '../model';
 import { getServerOrigin } from '../functions/utils';
 import { sortBundlesByDependencies } from './bundleOrder';
+import { behindSession } from './sessionGuard';
 import * as localRoutes from '.';
 
 // The one record of loaded bundles, which ModuleMenu reaches through pluginManager, so no bundle runs
@@ -120,7 +121,7 @@ export const router = (function () {
                 the following attributes: path, render, isExact.`);
         }
         const Component = render;
-        return <Route exact={isExact} path={path} key={name} render={props => <Component {...props} />} />;
+        return <Route exact={isExact} path={path} key={name} render={props => behindSession(path, <Component {...props} />)} />;
     };
 
     const registerRoute = (name, routeConfig) => {
